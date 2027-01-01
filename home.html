@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホーム</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; display:flex; justify-content:center; background:#f3f4f8; color:#222; font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  input:focus { outline:2px solid #4f6bed; border-color:transparent; }
+  [hidden] { display:none !important; }
+  #home { width:100%; max-width:800px; height:100vh; height:100dvh; display:flex; flex-direction:column; background:#fff; }
+  #home header { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid #e3e4ec; }
+  #profile { flex:1; margin:0; font-weight:600; font-size:.9rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  #home button { border:1px solid #ccd; background:#fff; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  #home nav { display:flex; gap:6px; padding:8px 14px; }
+  #home nav button { flex:1; }
+  #home button[aria-pressed=true], #home .send { background:#4f6bed; border-color:#4f6bed; color:#fff; }
+  .page { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #messages { flex:1; overflow-y:auto; padding:10px 14px; }
+  .msg { margin-bottom:10px; max-width:80%; }
+  .msg.mine { margin-left:auto; text-align:right; }
+  .msg small { display:block; color:#667; font-size:.72rem; }
+  .msg div { display:inline-block; text-align:left; padding:8px 12px; border-radius:12px; background:#eef0f6; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msg.mine div { background:#dce3ff; }
+  input { padding:10px 12px; border:1px solid #ccd; border-radius:8px; font-size:1rem; }
+  #chatForm { max-width:none; display:flex; gap:8px; padding:10px 14px; border-radius:0; box-shadow:none; border-top:1px solid #e3e4ec; }
+  #chatText { flex:1; min-width:0; }
+  #chatError { margin:0; padding:0 14px; color:#c62828; font-size:.85rem; }
+  #appList { display:flex; flex-wrap:wrap; gap:8px; padding:10px 14px; }
+  #frame { flex:1; width:100%; border:0; border-top:1px solid #e3e4ec; }
+</style>
+</head>
+<body>
+<div id="home" hidden>
+  <header>
+    <p id="profile"></p>
+    <button type="button" id="logout">ログアウト</button>
+  </header>
+  <nav>
+    <button type="button" id="navChat" aria-pressed="true">チャット</button>
+    <button type="button" id="navApps" aria-pressed="false">アプリ</button>
+  </nav>
+
+  <section class="page" id="chatPage">
+    <div id="messages"></div>
+    <p id="chatError" role="status"></p>
+    <form id="chatForm">
+      <input type="text" id="chatText" maxlength="500" placeholder="メッセージを入力" autocomplete="off" aria-label="メッセージ">
+      <button type="submit" class="send">送信</button>
+    </form>
+  </section>
+
+  <section class="page" id="appsPage" hidden>
+    <div id="appList"></div>
+    <iframe id="frame" title="アプリ" hidden></iframe>
+  </section>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, serverTimestamp, collection, addDoc, query, orderBy, limit, onSnapshot }
+    from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+  // Firebaseのウェブアプリ設定
+  const firebaseConfig = {
+    apiKey: "AIzaSyDcduIuLxeC_MdPPfEt6IPmaVmiZdVspL4",
+    authDomain: "nk-db-28aa9.firebaseapp.com",
+    projectId: "nk-db-28aa9",
+    storageBucket: "nk-db-28aa9.firebasestorage.app",
+    messagingSenderId: "455572244581",
+    appId: "1:455572244581:web:37abf453575ccbfda65e8c",
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // Firestoreが10秒応答しなければエラーにする
+  const withTimeout = (promise) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject({ code: 'db-timeout' }), 10000)),
+  ]);
+
+  // ★ アプリ一覧：ここに追加する（信頼できるページだけ）
+  const APPS = [
+    { name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' },
+    // { name: '自作ゲーム', url: './game.html' },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  let profile = null;
+  let stopChat = null;
+
+  function showPage(name) {
+    const chat = name === 'chat';
+    $('chatPage').hidden = !chat;
+    $('appsPage').hidden = chat;
+    $('navChat').setAttribute('aria-pressed', chat);
+    $('navApps').setAttribute('aria-pressed', !chat);
+  }
+
+  function startChat(uid) {
+    stopChat?.();
+    const latest = query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(100));
+    stopChat = onSnapshot(latest, (snap) => {
+      const items = snap.docs.map((d) => d.data({ serverTimestamps: 'estimate' })).reverse();
+      $('messages').replaceChildren(...items.map((m) => {
+        const row = document.createElement('div');
+        row.className = m.uid === uid ? 'msg mine' : 'msg';
+        const head = document.createElement('small');
+        const time = m.createdAt.toDate().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        head.textContent = `${m.displayName}（@${m.username}） ${time}`;
+        const body = document.createElement('div');
+        body.textContent = m.text;
+        row.append(head, body);
+        return row;
+      }));
+      $('messages').scrollTop = $('messages').scrollHeight;
+      $('chatError').textContent = '';
+    }, (err) => {
+      console.error(err);
+      $('chatError').textContent = 'チャットを読み込めません。Firestoreのルールを確認してください';
+    });
+  }
+
+  $('navChat').onclick = () => showPage('chat');
+  $('navApps').onclick = () => showPage('apps');
+
+  $('appList').replaceChildren(...APPS.map((app) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = app.name;
+    button.onclick = () => {
+      $('frame').setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+      $('frame').src = app.url;
+      $('frame').title = app.name;
+      $('frame').hidden = false;
+    };
+    return button;
+  }));
+
+  $('chatForm').onsubmit = (e) => {
+    e.preventDefault();
+    const text = $('chatText').value.trim();
+    if (!text || !profile) return;
+    $('chatText').value = '';
+    addDoc(collection(db, 'messages'), {
+      uid: auth.currentUser.uid,
+      username: profile.username,
+      displayName: profile.displayName,
+      text,
+      createdAt: serverTimestamp(),
+    }).catch((err) => {
+      console.error(err);
+      $('chatText').value = text;
+      $('chatError').textContent = '送信できません。Firestoreのルールを確認してください';
+    });
+  };
+
+  $('logout').onclick = () => {
+    stopChat?.(); // 先にチャットの受信を止める
+    parent.postMessage('logout', location.origin);
+  };
+
+  // 直接開かれた場合と未ログインの場合は、ログイン画面へ移動する
+  if (window.parent === window) {
+    location.replace('roguin.html');
+  } else {
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return stopChat?.();
+      $('home').hidden = false;
+      try {
+        const snap = await withTimeout(getDoc(doc(db, 'users', user.uid)));
+        profile = snap.data() ?? null;
+        $('profile').textContent = profile ? `${profile.displayName}（@${profile.username}）` : 'プロフィールがありません';
+        startChat(user.uid);
+      } catch (err) {
+        console.error(err);
+        $('chatError').textContent = '読み込みに失敗しました';
+      }
+    });
+  }
+</script>
+</body>
+</html>
