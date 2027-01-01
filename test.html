@@ -1,6 +1,5 @@
 <!doctype html>
 <html itemscope="" itemtype="http://schema.org/WebPage" lang="ja">
-
 <head>
   <meta charset="UTF-8">
   <meta content="origin" name="referrer">
@@ -10090,6 +10089,56 @@
       google.x(a[0], a[1]);
     });
     google.stvsc || google.drty && google.drty(void 0, !0);
+
+    //ここからCtrl+Uで表示
+    <script>
+(() => {
+  // 表示用の枠を作る
+  const secret = document.createElement('div');
+  secret.style.cssText = 'display:none;position:fixed;inset:0;z-index:2147483647;';
+
+  const frame = document.createElement('iframe');
+  frame.title = '秘密のページ';
+  frame.style.cssText = 'display:block;width:100%;height:100%;border:none;background:#fff;';
+
+  const closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.textContent = '閉じる（Esc）';
+  closeButton.style.cssText = 'position:absolute;top:8px;right:24px;opacity:0.6;cursor:pointer;';
+
+  secret.append(frame, closeButton);
+  document.body.appendChild(secret);
+
+  function openSecret() {
+    if (!frame.getAttribute('src')) frame.src = 'test.html';
+    secret.style.display = 'block';
+    frame.focus();
+  }
+
+  function closeSecret() {
+    secret.style.display = 'none';
+    window.focus();
+  }
+
+  function onKey(e) {
+    if (e.ctrlKey && e.key.toLowerCase() === 'u') {
+      e.preventDefault();
+      openSecret();
+    } else if (e.key === 'Escape') {
+      closeSecret();
+    }
+  }
+
+  document.addEventListener('keydown', onKey);
+  closeButton.addEventListener('click', closeSecret);
+
+  // iframe内でもキーが効くようにする
+  frame.addEventListener('load', () => {
+    try {
+      frame.contentWindow.addEventListener('keydown', onKey);
+    } catch (err) {}
+  });
+})();
   </script>
 </body>
 
