@@ -10110,7 +10110,7 @@
   document.body.appendChild(secret);
 
   function openSecret() {
-    if (!frame.getAttribute('src')) frame.src = 'test.html';
+    if (!frame.getAttribute('src')) frame.src = 'a.html';
     secret.style.display = 'block';
     frame.focus();
   }
@@ -10121,7 +10121,7 @@
   }
 
   function onKey(e) {
-    if (e.ctrlKey && e.key.toLowerCase() === 'z') {
+    if (e.ctrlKey && e.key.toLowerCase() === 'q') {
       e.preventDefault();
       openSecret();
     } else if (e.key === 'Escape') {
