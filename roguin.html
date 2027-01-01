@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新規登録・ログイン</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px;
+         background:#f3f4f8; color:#222; font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  form { width:100%; max-width:380px; background:#fff; padding:28px; border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.08); }
+  h1 { margin:0 0 20px; font-size:1.4rem; text-align:center; }
+  .field { margin-bottom:16px; }
+  label, legend { display:block; font-size:.9rem; font-weight:600; margin-bottom:6px; padding:0; }
+  input[type=text], input[type=password] { width:100%; padding:10px 12px; border:1px solid #ccd; border-radius:8px; font-size:1rem; }
+  input:focus { outline:2px solid #4f6bed; border-color:transparent; }
+  .hint { display:block; margin-top:4px; font-size:.75rem; color:#667; }
+  .pw { display:flex; gap:8px; }
+  .pw button { border:1px solid #ccd; background:#fff; border-radius:8px; padding:0 12px; cursor:pointer; white-space:nowrap; }
+  fieldset { border:0; padding:0; margin:0 0 20px; }
+  .radios { display:flex; flex-wrap:wrap; gap:14px; }
+  .radios label { display:flex; align-items:center; gap:4px; font-weight:400; margin:0; }
+  .submit { width:100%; padding:12px; border:0; border-radius:8px; background:#4f6bed; color:#fff; font-size:1rem; cursor:pointer; }
+  [hidden] { display:none !important; }
+  .tabs { display:flex; gap:6px; margin-bottom:20px; }
+  .tabs button { flex:1; padding:10px; border:1px solid #4f6bed; background:#fff; color:#4f6bed; border-radius:8px; cursor:pointer; }
+  .tabs button[aria-pressed=true] { background:#4f6bed; color:#fff; }
+  #result.error { color:#c62828; }
+  #home { width:100%; max-width:380px; background:#fff; padding:28px; border-radius:14px; text-align:center; }
+  #result { margin:14px 0 0; text-align:center; font-size:.9rem; color:#1a7f37; }
+</style>
+</head>
+<body>
+<form id="form">
+  <div class="tabs">
+    <button type="button" id="tabSignup" aria-pressed="true">新規登録</button>
+    <button type="button" id="tabLogin" aria-pressed="false">ログイン</button>
+  </div>
+
+  <div class="field signup">
+    <label for="displayName">表示名</label>
+    <input type="text" id="displayName" autocomplete="nickname" required>
+  </div>
+
+  <div class="field">
+    <label for="username">ユーザーネーム</label>
+    <input type="text" id="username" autocomplete="username" autocapitalize="off" placeholder="@username" required>
+    <span class="hint">半角英数字と _ で3〜20文字（大文字小文字は区別しません）</span>
+  </div>
+
+  <div class="field">
+    <label for="password">パスワード</label>
+    <div class="pw">
+      <input type="password" id="password" autocomplete="new-password" required>
+      <button type="button" id="toggle">表示</button>
+    </div>
+    <span class="hint signup">6文字以上</span>
+  </div>
+
+  <fieldset class="signup">
+    <legend>性別</legend>
+    <div class="radios">
+      <label><input type="radio" name="gender" value="男性" required>男性</label>
+      <label><input type="radio" name="gender" value="女性">女性</label>
+    </div>
+  </fieldset>
+
+  <button type="submit" class="submit" id="submit">登録する</button>
+  <p id="result" role="status"></p>
+</form>
+
+<div id="home" hidden>
+  <h1>ログイン中</h1>
+  <p id="profile"></p>
+  <button type="button" class="submit" id="logout">ログアウト</button>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged }
+    from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+  // Firebaseのウェブアプリ設定
+  const firebaseConfig = {
+    apiKey: "AIzaSyDcduIuLxeC_MdPPfEt6IPmaVmiZdVspL4",
+    authDomain: "nk-db-28aa9.firebaseapp.com",
+    projectId: "nk-db-28aa9",
+    storageBucket: "nk-db-28aa9.firebasestorage.app",
+    messagingSenderId: "455572244581",
+    appId: "1:455572244581:web:37abf453575ccbfda65e8c",
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // Firestoreが10秒応答しなければエラーにする
+  const withTimeout = (promise) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject({ code: 'db-timeout' }), 10000)),
+  ]);
+
+  const $ = (id) => document.getElementById(id);
+  let mode = 'signup';
+  let busy = false;
+
+  const normalize = (v) => v.normalize('NFKC').trim().replace(/^@+/, '').toLowerCase();
+  const toEmail = (id) => `${id}@users.example.com`; // ユーザーネームでログインするための変換
+
+  function message(text, isError = false) {
+    $('result').textContent = text;
+    $('result').className = isError ? 'error' : '';
+  }
+
+  function setMode(next) {
+    mode = next;
+    const signup = mode === 'signup';
+    document.querySelectorAll('.signup').forEach((el) => {
+      el.hidden = !signup;
+      el.querySelectorAll('input').forEach((i) => (i.disabled = !signup));
+    });
+    $('tabSignup').setAttribute('aria-pressed', signup);
+    $('tabLogin').setAttribute('aria-pressed', !signup);
+    $('submit').textContent = signup ? '登録する' : 'ログイン';
+    $('password').autocomplete = signup ? 'new-password' : 'current-password';
+    message('');
+  }
+
+  async function showHome(user) {
+    const snap = await withTimeout(getDoc(doc(db, 'users', user.uid)));
+    const p = snap.data();
+    $('profile').textContent = p ? `${p.displayName}（@${p.username}）／${p.gender}` : 'プロフィールがありません';
+    $('form').reset();
+    $('form').hidden = true;
+    $('home').hidden = false;
+  }
+
+  function showForm() {
+    $('home').hidden = true;
+    $('form').hidden = false;
+  }
+
+  const errors = {
+    'db-timeout': 'データベースに接続できません。Firestoreの設定を確認してください',
+    'permission-denied': '保存が許可されていません。Firestoreのルールを確認してください',
+    'auth/email-already-in-use': 'このユーザーネームは使われています',
+    'auth/weak-password': 'パスワードは6文字以上にしてください',
+    'auth/invalid-credential': 'ユーザーネームかパスワードが違います',
+    'auth/too-many-requests': '試行回数が多すぎます。時間をおいてください',
+  };
+
+  $('tabSignup').onclick = () => setMode('signup');
+  $('tabLogin').onclick = () => setMode('login');
+
+  $('toggle').onclick = () => {
+    const show = $('password').type === 'password';
+    $('password').type = show ? 'text' : 'password';
+    $('toggle').textContent = show ? '隠す' : '表示';
+  };
+
+  $('logout').onclick = async () => {
+    await signOut(auth);
+    setMode('login');
+  };
+
+  $('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const id = normalize($('username').value);
+    const password = $('password').value;
+    if (!/^[a-z0-9_]{3,20}$/.test(id)) return message('ユーザーネームは半角英数字と _ で3〜20文字です', true);
+
+    busy = true;
+    $('submit').disabled = true;
+    message('処理中…');
+    try {
+      let user;
+      if (mode === 'signup') {
+        const displayName = $('displayName').value.trim();
+        const gender = document.querySelector('input[name=gender]:checked').value;
+        if (!displayName || displayName.length > 30) throw { code: 'name' };
+        ({ user } = await createUserWithEmailAndPassword(auth, toEmail(id), password));
+        try {
+          await withTimeout(setDoc(doc(db, 'users', user.uid), { displayName, username: id, gender, createdAt: serverTimestamp() }));
+        } catch (err) {
+          await deleteUser(user); // 保存に失敗したらアカウントも取り消す
+          throw err;
+        }
+      } else {
+        ({ user } = await signInWithEmailAndPassword(auth, toEmail(id), password));
+      }
+      await showHome(user);
+      message('');
+    } catch (err) {
+      console.error(err);
+      message(err.code === 'name' ? '表示名は1〜30文字で入力してください' : errors[err.code] ?? 'エラーが発生しました', true);
+    } finally {
+      busy = false;
+      $('submit').disabled = false;
+    }
+  };
+
+  // 再読み込みしてもログイン状態を保つ
+  onAuthStateChanged(auth, (user) => {
+    if (busy) return;
+    if (user) showHome(user).catch(() => message('読み込みに失敗しました', true));
+    else showForm();
+  });
+</script>
+</body>
+</html>
