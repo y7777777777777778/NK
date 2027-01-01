@@ -5,180 +5,278 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ホーム</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; display:flex; justify-content:center; background:#f3f4f8; color:#222; font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif; }
-  input:focus { outline:2px solid #4f6bed; border-color:transparent; }
-  [hidden] { display:none !important; }
-  #home { width:100%; max-width:800px; height:100vh; height:100dvh; display:flex; flex-direction:column; background:#fff; }
-  #home header { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid #e3e4ec; }
-  #profile { flex:1; margin:0; font-weight:600; font-size:.9rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  #home button { border:1px solid #ccd; background:#fff; border-radius:8px; padding:8px 14px; cursor:pointer; }
-  #home nav { display:flex; gap:6px; padding:8px 14px; }
-  #home nav button { flex:1; }
-  #home button[aria-pressed=true], #home .send { background:#4f6bed; border-color:#4f6bed; color:#fff; }
-  .page { flex:1; min-height:0; display:flex; flex-direction:column; }
-  #messages { flex:1; overflow-y:auto; padding:10px 14px; }
-  .msg { margin-bottom:10px; max-width:80%; }
-  .msg.mine { margin-left:auto; text-align:right; }
-  .msg small { display:block; color:#667; font-size:.72rem; }
-  .msg div { display:inline-block; text-align:left; padding:8px 12px; border-radius:12px; background:#eef0f6; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .msg.mine div { background:#dce3ff; }
-  input { padding:10px 12px; border:1px solid #ccd; border-radius:8px; font-size:1rem; }
-  #chatForm { max-width:none; display:flex; gap:8px; padding:10px 14px; border-radius:0; box-shadow:none; border-top:1px solid #e3e4ec; }
-  #chatText { flex:1; min-width:0; }
-  #chatError { margin:0; padding:0 14px; color:#c62828; font-size:.85rem; }
-  #appList { display:flex; flex-wrap:wrap; gap:8px; padding:10px 14px; }
-  #frame { flex:1; width:100%; border:0; border-top:1px solid #e3e4ec; }
+  :root{--bg:#f3f4f8;--card:#fff;--side:#eef0f6;--text:#222;--line:#e3e4ec;--field:#fff;--accent:#4f6bed;--bubble:#eef0f6;--mine:#dce3ff}
+  [data-theme=discord]{--bg:#1e1f22;--card:#313338;--side:#2b2d31;--text:#dbdee1;--line:#232428;--field:#383a40;--accent:#5865f2}
+  [data-theme=insta]{--bg:#fafafa;--line:#dbdbdb;--field:#fafafa;--accent:#0095f6}
+  [data-theme=line]{--accent:#06c755;--bubble:#fff;--mine:#8de055}
+  *{box-sizing:border-box} [hidden]{display:none!important}
+  body{margin:0;display:flex;justify-content:center;background:var(--bg);color:var(--text);font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+  #home{width:100%;max-width:800px;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--card)}
+  header,nav,form{display:flex;align-items:center;gap:8px;padding:8px 12px}
+  header{border-bottom:1px solid var(--line)} nav{order:3;border-top:1px solid var(--line)} nav button{flex:1}
+  #title{flex:1;margin:0;font-size:1rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  button,input,select{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  button{cursor:pointer} button[aria-pressed=true],.send{background:var(--accent);border-color:var(--accent);color:#fff}
+  main{flex:1;min-height:0;display:flex} #content{flex:1;min-width:0;display:flex;flex-direction:column}
+  #side{width:120px;background:var(--side);padding:8px;display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+  #side button{text-align:left;border:0;background:none;font-size:.85rem}
+  #side button[aria-pressed=true]{background:var(--field);color:#fff}
+  #stories{display:flex;gap:12px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
+  #stories button{border:0;background:none;padding:0;font-size:.7rem;display:flex;flex-direction:column;align-items:center;gap:4px}
+  #list{flex:1;overflow-y:auto;padding:10px 12px}
+  .av{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-weight:700}
+  #stories .av{width:54px;height:54px;border:3px solid #fff;box-shadow:0 0 0 2px #d62976}
+  .msg{display:flex;gap:8px;margin-bottom:12px} .msg small{display:block;font-size:.72rem;opacity:.7}
+  .text{display:inline-block;padding:8px 12px;border-radius:14px;background:var(--bubble);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+  .mine{flex-direction:row-reverse;text-align:right} .mine .text{background:var(--mine);text-align:left} .mine .av{display:none}
+  .like{display:block;border:0;background:none;padding:2px 4px;font-size:.8rem} .mine .like{margin-left:auto}
+  .stamp .text{background:none;font-size:3.5rem;padding:0}
+  [data-theme=discord] .msg{flex-direction:row;text-align:left} [data-theme=discord] .mine .av{display:grid}
+  [data-theme=discord] .text{background:none;padding:2px 0} [data-theme=discord] .mine .like{margin-left:0}
+  [data-theme=line] #list.talk{background:#8cabd8;color:#111}
+  .room{display:flex;gap:10px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left}
+  .room small{display:block;opacity:.6}
+  .post{border:1px solid var(--line);border-radius:10px;margin-bottom:14px}
+  .post .who{display:flex;gap:8px;align-items:center;padding:8px;font-weight:700}
+  .post .body{min-height:160px;display:grid;place-items:center;padding:20px;background:linear-gradient(45deg,#fa7e1e,#d62976,#4f5bd5);color:#fff;font-size:1.3rem;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}
+  .post .like{font-size:1.1rem;padding:8px} .post small{display:block;padding:0 12px 8px;opacity:.6}
+  #chatForm input{flex:1;min-width:0}
+  #stamps{display:flex;justify-content:space-around;padding:6px} #stamps button{font-size:1.8rem;border:0;background:none}
+  #error{margin:0;padding:0 12px;color:#e5484d;font-size:.85rem}
+  #appsPage{flex:1;display:flex;flex-direction:column} #appList{display:flex;flex-wrap:wrap;gap:8px;padding:10px} #frame{flex:1;border:0}
 </style>
 </head>
 <body>
 <div id="home" hidden>
   <header>
-    <p id="profile"></p>
+    <button type="button" id="back">‹</button>
+    <h1 id="title"></h1>
+    <select id="theme" aria-label="デザイン変更">
+      <option value="">⚙ 標準</option><option value="discord">Discord風</option><option value="insta">インスタ風</option><option value="line">LINE風</option>
+    </select>
     <button type="button" id="logout">ログアウト</button>
   </header>
-  <nav>
-    <button type="button" id="navChat" aria-pressed="true">チャット</button>
-    <button type="button" id="navApps" aria-pressed="false">アプリ</button>
-  </nav>
-
-  <section class="page" id="chatPage">
-    <div id="messages"></div>
-    <p id="chatError" role="status"></p>
-    <form id="chatForm">
-      <input type="text" id="chatText" maxlength="500" placeholder="メッセージを入力" autocomplete="off" aria-label="メッセージ">
-      <button type="submit" class="send">送信</button>
-    </form>
-  </section>
-
-  <section class="page" id="appsPage" hidden>
-    <div id="appList"></div>
-    <iframe id="frame" title="アプリ" hidden></iframe>
-  </section>
+  <nav><button type="button" id="navChat">チャット</button><button type="button" id="navDm">✉️ DM</button><button type="button" id="navApps">アプリ</button></nav>
+  <main>
+    <div id="side"></div>
+    <div id="content">
+      <div id="stories"></div>
+      <div id="list"></div>
+      <p id="error" role="status"></p>
+      <div id="stamps" hidden></div>
+      <form id="chatForm">
+        <button type="button" id="stampBtn">😊</button>
+        <input id="chatText" maxlength="500" autocomplete="off" aria-label="メッセージ">
+        <button class="send">送信</button>
+      </form>
+    </div>
+    <section id="appsPage" hidden><div id="appList"></div><iframe id="frame" title="アプリ" hidden></iframe></section>
+  </main>
 </div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
   import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-  import { getFirestore, doc, getDoc, serverTimestamp, collection, addDoc, query, orderBy, limit, onSnapshot }
+  import { getFirestore, doc, getDoc, getDocs, setDoc, serverTimestamp, collection, addDoc, updateDoc, arrayUnion, arrayRemove, query, orderBy, limit, onSnapshot }
     from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
-  // Firebaseのウェブアプリ設定
-  const firebaseConfig = {
+  const app = initializeApp({
     apiKey: "AIzaSyDcduIuLxeC_MdPPfEt6IPmaVmiZdVspL4",
     authDomain: "nk-db-28aa9.firebaseapp.com",
     projectId: "nk-db-28aa9",
     storageBucket: "nk-db-28aa9.firebasestorage.app",
     messagingSenderId: "455572244581",
     appId: "1:455572244581:web:37abf453575ccbfda65e8c",
-  };
-
-  const app = initializeApp(firebaseConfig);
+  });
   const auth = getAuth(app);
   const db = getFirestore(app);
 
-  // Firestoreが10秒応答しなければエラーにする
-  const withTimeout = (promise) => Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject({ code: 'db-timeout' }), 10000)),
-  ]);
-
-  // ★ アプリ一覧：ここに追加する（信頼できるページだけ）
-  const APPS = [
-    { name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' },
-    // { name: '自作ゲーム', url: './game.html' },
-  ];
+  // ★ アプリ一覧とチャンネル（トークルーム）はここで追加
+  const APPS = [{ name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' }];
+  const ROOMS = ['雑談', 'ゲーム', '勉強'];
+  const STAMPS = ['👍', '😂', '🥺', '🎉', '🙏', '❤️'];
 
   const $ = (id) => document.getElementById(id);
-  let profile = null;
-  let stopChat = null;
+  const el = (tag, cls, text, ...kids) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    e.append(...kids);
+    return e;
+  };
+  const btn = (cls, text, onclick, ...kids) => Object.assign(el('button', cls, text, ...kids), { type: 'button', onclick });
+  const avatar = (m) => el('span', 'av', [...m.displayName][0]);
 
-  function showPage(name) {
-    const chat = name === 'chat';
-    $('chatPage').hidden = !chat;
-    $('appsPage').hidden = chat;
+  let theme = '', page = 'chat', room = ROOMS[0], inRoom = false, person = null;
+  let messages = [], profile = null, uid = null, stopChat = null, lastView = '';
+  try { theme = localStorage.getItem('siteTheme') || ''; } catch {}
+
+  let partner = null, users = [], dmMessages = [], otherRead = null, myRead = 0, stopDm = [];
+  const pairId = () => [uid, partner.id].sort().join('_');
+
+  function closeDm() {
+    stopDm.forEach((stop) => stop());
+    stopDm = []; partner = null; dmMessages = []; otherRead = null; myRead = 0;
+  }
+
+  // 相手の新しいメッセージを画面に表示したら、自分の既読時刻を更新する
+  function markRead() {
+    if (page !== 'dm' || !partner || document.hidden) return;
+    const last = dmMessages.findLast((m) => m.uid !== uid);
+    if (!last || last.createdAt.toMillis() <= myRead) return;
+    myRead = Date.now();
+    setDoc(doc(db, 'dms', pairId()), { read: { [uid]: serverTimestamp() } }, { merge: true }).catch(fail('既読を保存できません。ルールを確認してください'));
+  }
+  document.addEventListener('visibilitychange', markRead);
+
+  function openDm(user) {
+    closeDm();
+    partner = user;
+    const id = pairId(), error = fail('DMを読み込めません。ルールを確認してください');
+    stopDm = [
+      onSnapshot(query(collection(db, 'dms', id, 'messages'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
+        dmMessages = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
+        render(); markRead();
+      }, error),
+      onSnapshot(doc(db, 'dms', id), (snap) => {
+        const read = snap.data({ serverTimestamps: 'estimate' })?.read ?? {};
+        otherRead = read[partner.id]?.toMillis() ?? null;
+        myRead = Math.max(myRead, read[uid]?.toMillis() ?? 0);
+        render(); markRead();
+      }, error),
+    ];
+    render();
+  }
+
+  const fail = (text) => (err) => { console.error(err); $('error').textContent = text; };
+  const roomOf = (m) => m.room || ROOMS[0];
+  const time = (m) => m.createdAt.toDate().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  function likeButton(m, icon) {
+    const likes = m.likes || [], on = likes.includes(uid);
+    return btn('like', `${on && icon === '♡' ? '❤️' : icon} ${likes.length || ''}`, () =>
+      updateDoc(m.ref, { likes: on ? arrayRemove(uid) : arrayUnion(uid) }).catch(fail('いいねできません。ルールを確認してください')));
+  }
+
+  const bubble = (m) => el('div', `msg${m.uid === uid ? ' mine' : ''}${STAMPS.includes(m.text) ? ' stamp' : ''}`, '', avatar(m),
+    el('div', '', '', el('small', '', `${m.displayName} ${time(m)}`), el('div', 'text', m.text),
+      el('small', '', page === 'dm' && m.uid === uid && otherRead >= m.createdAt.toMillis() ? '既読' : ''), likeButton(m, theme === 'discord' ? '👍' : '♡')));
+
+  const post = (m) => el('article', 'post', '', el('div', 'who', '', avatar(m), m.username),
+    el('div', 'body', m.text), likeButton(m, '♡'), el('small', '', time(m)));
+
+  function render() {
+    const insta = theme === 'insta', line = theme === 'line', discord = theme === 'discord', chat = page === 'chat', dm = page === 'dm';
+    const roomList = line && chat && !inRoom, userList = dm && !partner;
+    document.documentElement.dataset.theme = theme;
+    $('theme').value = theme;
+    $('content').hidden = page === 'apps';
+    $('appsPage').hidden = page !== 'apps';
+    $('side').hidden = !(discord && chat);
+    $('stories').hidden = !(insta && chat);
+    $('back').hidden = !((dm && partner) || chat && ((line && inRoom) || (insta && person)));
+    $('chatForm').hidden = roomList || userList;
+    $('stampBtn').hidden = !line;
+    if (!line || roomList || userList) $('stamps').hidden = true;
+    $('navChat').textContent = insta ? '🏠 ホーム' : line ? '💬 トーク' : 'チャット';
     $('navChat').setAttribute('aria-pressed', chat);
-    $('navApps').setAttribute('aria-pressed', !chat);
+    $('navApps').setAttribute('aria-pressed', page === 'apps');
+    $('navDm').setAttribute('aria-pressed', dm);
+    $('title').textContent = dm ? (partner?.displayName ?? 'DM') : !chat ? 'アプリ' : insta ? 'フィード' : discord ? `# ${room}` : line ? (inRoom ? room : 'トーク') : profile?.displayName ?? '';
+    $('chatText').placeholder = dm ? 'メッセージを入力' : insta ? '今なにしてる？' : discord ? `#${room} へメッセージを送信` : 'メッセージを入力';
+
+    $('side').replaceChildren(...ROOMS.map((r) => {
+      const b = btn('', `# ${r}`, () => { room = r; render(); });
+      b.setAttribute('aria-pressed', r === room);
+      return b;
+    }));
+
+    const feed = messages.filter((m) => roomOf(m) === 'feed');
+    const users = [...new Map(feed.map((m) => [m.uid, m])).values()].reverse();
+    $('stories').replaceChildren(...users.map((m) => btn('', '', () => { person = m.uid; render(); }, avatar(m), m.username)));
+
+    let items;
+    if (userList) {
+      items = users.map((u) => btn('room', '', () => openDm(u), avatar(u), el('span', '', u.displayName, el('small', '', `@${u.username}`))));
+    } else if (dm) {
+      items = dmMessages.map(bubble);
+    } else if (roomList) {
+      items = ROOMS.map((r) => {
+        const last = messages.findLast((m) => roomOf(m) === r);
+        return btn('room', '', () => { room = r; inRoom = true; render(); },
+          el('span', 'av', [...r][0]), el('span', '', r, el('small', '', last?.text.slice(0, 30) ?? 'まだメッセージがありません')));
+      });
+    } else if (insta) {
+      items = feed.filter((m) => !person || m.uid === person).reverse().map(post);
+    } else {
+      items = messages.filter((m) => roomOf(m) === (theme ? room : ROOMS[0])).map(bubble);
+    }
+
+    const list = $('list'), view = [theme, page, room, inRoom, person, partner?.id].join();
+    const changed = view !== lastView;
+    const bottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    const top = list.scrollTop;
+    list.className = line && ((chat && inRoom) || (dm && partner)) ? 'talk' : '';
+    list.replaceChildren(...items);
+    list.scrollTop = (insta && chat) || roomList || userList ? (changed ? 0 : top) : (changed || bottom ? list.scrollHeight : top);
+    lastView = view;
   }
 
-  function startChat(uid) {
-    stopChat?.();
-    const latest = query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(100));
-    stopChat = onSnapshot(latest, (snap) => {
-      const items = snap.docs.map((d) => d.data({ serverTimestamps: 'estimate' })).reverse();
-      $('messages').replaceChildren(...items.map((m) => {
-        const row = document.createElement('div');
-        row.className = m.uid === uid ? 'msg mine' : 'msg';
-        const head = document.createElement('small');
-        const time = m.createdAt.toDate().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        head.textContent = `${m.displayName}（@${m.username}） ${time}`;
-        const body = document.createElement('div');
-        body.textContent = m.text;
-        row.append(head, body);
-        return row;
-      }));
-      $('messages').scrollTop = $('messages').scrollHeight;
-      $('chatError').textContent = '';
-    }, (err) => {
-      console.error(err);
-      $('chatError').textContent = 'チャットを読み込めません。Firestoreのルールを確認してください';
-    });
-  }
-
-  $('navChat').onclick = () => showPage('chat');
-  $('navApps').onclick = () => showPage('apps');
-
-  $('appList').replaceChildren(...APPS.map((app) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = app.name;
-    button.onclick = () => {
-      $('frame').setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
-      $('frame').src = app.url;
-      $('frame').title = app.name;
-      $('frame').hidden = false;
-    };
-    return button;
-  }));
-
-  $('chatForm').onsubmit = (e) => {
-    e.preventDefault();
-    const text = $('chatText').value.trim();
+  function send(text) {
     if (!text || !profile) return;
-    $('chatText').value = '';
-    addDoc(collection(db, 'messages'), {
-      uid: auth.currentUser.uid,
-      username: profile.username,
-      displayName: profile.displayName,
-      text,
+    $('error').textContent = '';
+    const dm = page === 'dm';
+    addDoc(dm ? collection(db, 'dms', pairId(), 'messages') : collection(db, 'messages'), {
+      uid, username: profile.username, displayName: profile.displayName, text,
+      ...(!dm && { room: theme === 'insta' ? 'feed' : theme ? room : ROOMS[0] }),
       createdAt: serverTimestamp(),
-    }).catch((err) => {
-      console.error(err);
-      $('chatText').value = text;
-      $('chatError').textContent = '送信できません。Firestoreのルールを確認してください';
-    });
-  };
+    }).catch(fail('送信できません。Firestoreのルールを確認してください'));
+    $('list').scrollTop = theme === 'insta' && !dm ? 0 : $('list').scrollHeight;
+  }
 
-  $('logout').onclick = () => {
-    stopChat?.(); // 先にチャットの受信を止める
-    parent.postMessage('logout', location.origin);
+  $('chatForm').onsubmit = (e) => { e.preventDefault(); send($('chatText').value.trim()); $('chatText').value = ''; };
+  $('stampBtn').onclick = () => ($('stamps').hidden = !$('stamps').hidden);
+  $('stamps').replaceChildren(...STAMPS.map((s) => btn('', s, () => { send(s); $('stamps').hidden = true; })));
+  $('theme').onchange = () => {
+    theme = $('theme').value;
+    inRoom = false; person = null;
+    try { localStorage.setItem('siteTheme', theme); } catch {}
+    render();
   };
+  $('back').onclick = () => { if (page === 'dm') closeDm(); inRoom = false; person = null; render(); };
+  $('navDm').onclick = async () => {
+    closeDm(); page = 'dm'; render();
+    try {
+      users = (await getDocs(collection(db, 'users'))).docs.filter((d) => d.id !== uid).map((d) => ({ id: d.id, ...d.data() }));
+      render();
+    } catch (err) { fail('ユーザー一覧を読み込めません')(err); }
+  };
+  $('navChat').onclick = () => { closeDm(); page = 'chat'; inRoom = false; person = null; render(); };
+  $('navApps').onclick = () => { closeDm(); page = 'apps'; render(); };
+  $('appList').replaceChildren(...APPS.map((a) => btn('', a.name, () => {
+    $('frame').setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+    $('frame').src = a.url;
+    $('frame').hidden = false;
+  })));
+  $('logout').onclick = () => { closeDm(); page = 'chat'; stopChat?.(); parent.postMessage('logout', location.origin); };
 
-  // 直接開かれた場合と未ログインの場合は、ログイン画面へ移動する
   if (window.parent === window) {
     location.replace('roguin.html');
   } else {
     onAuthStateChanged(auth, async (user) => {
       if (!user) return stopChat?.();
+      uid = user.uid;
       $('home').hidden = false;
+      render();
       try {
-        const snap = await withTimeout(getDoc(doc(db, 'users', user.uid)));
-        profile = snap.data() ?? null;
-        $('profile').textContent = profile ? `${profile.displayName}（@${profile.username}）` : 'プロフィールがありません';
-        startChat(user.uid);
+        profile = (await getDoc(doc(db, 'users', uid))).data() ?? null;
+        stopChat?.();
+        stopChat = onSnapshot(query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
+          messages = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
+          render();
+        }, fail('チャットを読み込めません。Firestoreのルールを確認してください'));
       } catch (err) {
-        console.error(err);
-        $('chatError').textContent = '読み込みに失敗しました';
+        fail('読み込みに失敗しました')(err);
       }
     });
   }
