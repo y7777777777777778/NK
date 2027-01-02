@@ -263,7 +263,8 @@
 
   // ★ アプリ一覧とチャンネル（トークルーム）はここで追加
   const APPS = [{ name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' }];
-  const ROOMS = ['雑談', 'ゲーム', '勉強'];
+  const BASE_ROOMS = ['雑談', 'ゲーム', '勉強'];
+  let ROOMS = [...BASE_ROOMS], official = new Set(), stopRooms = null;
   const STAMPS = ['👍', '😂', '🥺', '🎉', '🙏', '❤️'];
 
   const $ = (id) => document.getElementById(id);
@@ -353,13 +354,26 @@
     });
   }
 
+  const mark = (r) => (official.has(r) ? `${r} ✅` : r);
+
+  function createRoom() {
+    const name = prompt('ルーム名（1〜20文字）')?.trim();
+    if (!name) return;
+    if (name.length > 20 || name.includes('/') || /^(\.\.?|__.*__)$/.test(name)) return alert('使えない名前です');
+    if (ROOMS.includes(name)) return alert('同じ名前のルームがあります');
+    setDoc(doc(db, 'rooms', name), { name, official: false, createdBy: uid, createdAt: serverTimestamp() })
+      .then(() => { closeDm(); page = 'chat'; room = name; inRoom = true; render(); })
+      .catch(fail('ルームを作れません。Firestoreのルールを確認してください'));
+  }
+  const addRoomRow = () => btn('', '＋ ルームを作る', createRoom);
+
   function render() {
     const insta = theme === 'insta', line = theme === 'line', discord = theme === 'discord', wide = wideQuery.matches;
     const uni = insta || line; // 全員の会話とDMを1つの一覧にまとめる
     const home = page === 'home', chat = page === 'chat', dm = page === 'dm';
     const inbox = uni && !home && !wide && ((chat && !inRoom) || (dm && !partner));
     const userList = !uni && dm && !partner && !wide;
-    const showSide = (discord && chat) || (wide && (discord || dm || (uni && chat)));
+    const showSide = ((discord || !theme) && chat) || (wide && (discord || dm || (uni && chat)));
     document.documentElement.dataset.theme = theme;
     $('theme').value = theme;
     $('content').hidden = home;
@@ -375,7 +389,7 @@
     set('navChat', discord ? 'みん' : '💬', 'チャット');
     set('navDm', discord ? 'DM' : line ? ICONS.talk : '✉', line ? 'トーク' : insta ? 'メッセージ' : 'DM');
     for (const [id, on] of [['navApps', home], ['navChat', chat], ['navDm', dm || (uni && chat)]]) $(id).setAttribute('aria-pressed', on);
-    $('title').textContent = home ? 'ホーム' : inbox ? (line ? 'トーク' : profile?.username ?? '') : dm ? (partner?.displayName ?? '') : discord ? `# ${room}` : uni ? room : 'チャット';
+    $('title').textContent = home ? 'ホーム' : inbox ? (line ? 'トーク' : profile?.username ?? '') : dm ? (partner?.displayName ?? '') : discord ? `# ${mark(room)}` : uni ? mark(room) : 'チャット';
     $('chatText').placeholder = discord && chat ? `#${room} へメッセージを送信` : insta ? 'メッセージ…' : 'メッセージを入力';
     $('myName').textContent = profile?.displayName ?? '';
     $('myId').textContent = profile ? `@${profile.username}` : '';
@@ -399,24 +413,24 @@
     };
     const roomRows = () => ROOMS.filter((r) => r.toLowerCase().includes(q)).map((r) => {
       const last = messages.findLast((m) => roomOf(m) === r);
-      return row(el('span', 'av group', [...r][0]), r, last?.text.slice(0, 22) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
+      return row(el('span', 'av group', [...r][0]), mark(r), last?.text.slice(0, 22) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
         () => { closeDm(); page = 'chat'; room = r; inRoom = true; render(); });
     });
     const userRows = () => users.filter((u) => `${u.displayName}${u.username}`.toLowerCase().includes(q)).map((u) =>
       row(avatar(u), u.displayName, `@${u.username}`, '', u.id === partner?.id, () => { page = 'dm'; openDm(u); }));
-    const allRows = () => [...(insta ? [label('みんなの会話')] : []), ...roomRows(), ...(insta ? [label('ダイレクトメッセージ')] : []), ...userRows()];
+    const allRows = () => [...(insta ? [label('みんなの会話')] : []), ...roomRows(), addRoomRow(), ...(insta ? [label('ダイレクトメッセージ')] : []), ...userRows()];
 
     $('sideItems').replaceChildren(...(!showSide ? [] : uni ? allRows() : dm ? userRows()
       : home ? [label('アプリ'), ...APPS.map((a) => btn('', a.name, () => openApp(a)))]
       : [label('テキストチャンネル'), ...ROOMS.map((r) => {
-        const b = btn('', `# ${r}`, () => { room = r; render(); });
+        const b = btn('', `# ${mark(r)}`, () => { room = r; render(); });
         b.setAttribute('aria-pressed', r === room);
         return b;
-      })]));
+      }), addRoomRow()]));
     $('friends').hidden = !line;
     $('friends').replaceChildren(label(`友だち ${users.length}`), ...(line && home ? userRows() : []));
 
-    const talk = dm ? dmMessages : messages.filter((m) => roomOf(m) === (theme ? room : ROOMS[0]));
+    const talk = dm ? dmMessages : messages.filter((m) => roomOf(m) === room);
     let items = inbox ? allRows() : userList ? userRows() : line ? lineTalk(talk, chat) : talk.map(bubble);
     if (discord && chat) items.unshift(el('div', 'welcome', '', el('h2', '', `#${room} へようこそ！`), el('p', '', 'ここがこのチャンネルの始まりです。')));
     if (dm && !partner && !userList && !inbox) items = [el('div', 'label', '相手を選ぶとトークが始まります')];
@@ -462,7 +476,7 @@
     const dm = page === 'dm';
     addDoc(dm ? collection(db, 'dms', pairId(), 'messages') : collection(db, 'messages'), {
       uid, username: profile.username, displayName: profile.displayName, text,
-      ...(!dm && { room: theme ? room : ROOMS[0] }),
+      ...(!dm && { room }),
       createdAt: serverTimestamp(),
     }).catch(fail('送信できません。Firestoreのルールを確認してください'));
     $('list').scrollTop = $('list').scrollHeight;
@@ -504,7 +518,7 @@
     $('appList').replaceChildren(...APPS.map((a) => btn('', '', () => openApp(a), el('b', '', a.icon || '⌖'), a.name)));
   }
   renderApps();
-  $('logout').onclick = () => { closeDm(); page = 'chat'; stopChat?.(); parent.postMessage('logout', location.origin); };
+  $('logout').onclick = () => { closeDm(); page = 'chat'; stopRooms?.(); stopChat?.(); parent.postMessage('logout', location.origin); };
 
   if (window.parent === window) {
     location.replace('roguin.html');
@@ -522,6 +536,14 @@
         }
         users = (await getDocs(collection(db, 'users'))).docs.filter((d) => d.id !== uid).map((d) => ({ id: d.id, ...d.data() }));
         render();
+        stopRooms?.();
+        stopRooms = onSnapshot(collection(db, 'rooms'), (snap) => {
+          const added = snap.docs.map((d) => d.id).filter((id) => !BASE_ROOMS.includes(id));
+          ROOMS = [...BASE_ROOMS, ...added];
+          official = new Set(snap.docs.filter((d) => d.data().official === true).map((d) => d.id));
+          if (!ROOMS.includes(room)) { room = ROOMS[0]; inRoom = false; }
+          render();
+        }, fail('ルーム一覧を読み込めません。Firestoreのルールを確認してください'));
         stopChat?.();
         stopChat = onSnapshot(query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
           messages = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
