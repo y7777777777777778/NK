@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本人確認</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:56px 16px 24px;box-sizing:border-box;background:#f3f4f8;color:#222;font-family:system-ui,"Noto Sans JP",sans-serif}
+  main{width:100%;max-width:380px;background:#fff;border-radius:16px;padding:24px;text-align:center;box-shadow:0 8px 24px #0002;display:grid;gap:14px}
+  h1{margin:0;font-size:1.3rem} p{margin:0} [hidden]{display:none!important}
+  #code{font:700 2.8rem ui-monospace,monospace;letter-spacing:.25em;padding:14px 0;background:#f3f4f8;border-radius:12px}
+  button,a.btn{font:inherit;border:0;border-radius:24px;padding:12px;background:#eceef2;color:#222;cursor:pointer;text-decoration:none;display:block}
+  a.line{background:#047a36;color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <h1>本人確認</h1>
+  <p id="status" role="status">読み込み中…</p>
+  <div id="steps" hidden>
+    <p id="code"></p>
+    <p><button type="button" id="copy">コードをコピー</button></p>
+    <p>① 公式LINEを友だち追加<br>② このコードを送信<br>③ 自動で確認されます（1分ほどかかることがあります）</p>
+    <p><a class="btn" id="add" target="_blank" rel="noopener">友だち追加</a></p>
+    <p><a class="btn line" id="send" target="_blank" rel="noopener">公式LINEに送る（スマホ）</a></p>
+  </div>
+</main>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+  // ★ 公式LINEのID（@から始まるもの）に書き換える
+  const LINE_ID = '@xxxxxxxx';
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDcduIuLxeC_MdPPfEt6IPmaVmiZdVspL4",
+    authDomain: "nk-db-28aa9.firebaseapp.com",
+    projectId: "nk-db-28aa9",
+    storageBucket: "nk-db-28aa9.firebasestorage.app",
+    messagingSenderId: "455572244581",
+    appId: "1:455572244581:web:37abf453575ccbfda65e8c",
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const $ = (id) => document.getElementById(id);
+  const fail = (err) => { console.error(err); $('status').textContent = '読み込めません。Firestoreのルールを確認してください'; };
+
+  // 見間違えやすい 0 O 1 I L は使わない（英字と数字を必ず1つ以上入れる）
+  const CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  function makeCode() {
+    let code;
+    do code = [...crypto.getRandomValues(new Uint32Array(5))].map((n) => CHARS[n % CHARS.length]).join('');
+    while (!/[A-Z]/.test(code) || !/[2-9]/.test(code));
+    return code;
+  }
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) return location.replace('roguin.html');
+    const ref = doc(db, 'verifyCodes', user.uid);
+    let verified = false, code = '';
+    function render() {
+      $('steps').hidden = verified || !code;
+      $('status').textContent = verified ? '本人確認済みです' : code ? 'あなたの確認コード' : 'コードがありません。開き直してください';
+      $('code').textContent = code;
+      $('send').href = `https://line.me/R/oaMessage/${encodeURIComponent(LINE_ID)}/?${encodeURIComponent(`本人確認コード：${code}`)}`;
+    }
+    $('add').href = `https://line.me/R/ti/p/${encodeURIComponent(LINE_ID)}`;
+    $('copy').onclick = () => navigator.clipboard.writeText(code).then(() => ($('copy').textContent = 'コピーしました'));
+    try {
+      const done = (await getDoc(doc(db, 'verified', user.uid))).exists();
+      if (!done && !(await getDoc(ref)).exists()) await setDoc(ref, { code: makeCode(), createdAt: serverTimestamp() });
+      onSnapshot(ref, (d) => { code = d.data()?.code ?? ''; render(); }, fail);
+      onSnapshot(doc(db, 'verified', user.uid), (d) => { verified = d.exists(); render(); }, fail);
+    } catch (err) {
+      fail(err);
+    }
+  });
+</script>
+</body>
+</html>
