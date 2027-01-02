@@ -259,7 +259,7 @@
       if (mode === 'signup') {
         const displayName = $('displayName').value.trim();
         const gender = document.querySelector('input[name=gender]:checked').value;
-        if (!displayName || displayName.length > 30) throw { code: 'name' };
+        if (!displayName || displayName.length > 30 || /[✅✔☑👑♔♚]/u.test(displayName)) throw { code: 'name' };
         if ((await getDoc(doc(db, 'bannedDevices', deviceId))).exists()) throw { code: 'device' };
         ({ user } = await createUserWithEmailAndPassword(auth, toEmail(id), password));
         try {
@@ -276,7 +276,7 @@
     } catch (err) {
       console.error(err);
       message(err.code === 'device' ? 'この端末は利用停止されています'
-        : err.code === 'name' ? '表示名は1〜30文字で入力してください' : errors[err.code] ?? 'エラーが発生しました', true);
+        : err.code === 'name' ? '表示名は1〜30文字で、マークに似た文字は使えません' : errors[err.code] ?? 'エラーが発生しました', true);
     } finally {
       busy = false;
       $('submit').disabled = false;
