@@ -89,7 +89,6 @@
 </form>
 
 <iframe id="homeFrame" title="ホーム" hidden></iframe>
-<button type="button" id="adminBtn" style="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:10;background:#c62828;color:#fff" hidden></button>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
@@ -178,26 +177,18 @@
   let stopGate = [];
   function stopWatch() { stopGate.forEach((stop) => stop()); stopGate = []; }
 
-  function openFrame(page) {
-    $('homeFrame').src = page;
-    $('adminBtn').textContent = page === 'admin.html' ? 'サイトを開く' : '🛡 管理画面';
-  }
-  $('adminBtn').onclick = () => openFrame($('homeFrame').getAttribute('src') === 'admin.html' ? 'home.html' : 'admin.html');
-
-  function showHome(admin) {
+  function showHome() {
     $('form').reset();
     $('form').hidden = true;
     $('theme').hidden = true;
-    if (!$('homeFrame').getAttribute('src')) openFrame(admin ? 'admin.html' : 'home.html');
+    if (!$('homeFrame').getAttribute('src')) $('homeFrame').src = 'home.html';
     $('homeFrame').hidden = false;
-    $('adminBtn').hidden = !admin;
   }
 
   function showForm() {
     stopWatch();
     $('homeFrame').removeAttribute('src');
     $('homeFrame').hidden = true;
-    $('adminBtn').hidden = true;
     $('form').hidden = false;
     $('theme').hidden = false;
   }
@@ -216,7 +207,7 @@
     const update = () => {
       if (admin === undefined || banned === undefined || closed === undefined || blocked === undefined) return;
       if (!admin && (blocked || banned || closed)) return kick(blocked ? 'この端末は利用停止されています' : banned ? 'このアカウントは利用停止されています' : '現在サイトは閉鎖中です');
-      showHome(admin);
+      showHome();
     };
     const fail = (err) => { console.error(err); kick('確認できません。Firestoreのルールを確認してください'); };
     setDoc(doc(db, 'userDevices', user.uid), { devices: arrayUnion(deviceId) }, { merge: true }).catch(console.error);
