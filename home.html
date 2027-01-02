@@ -202,9 +202,20 @@
   }
 </style>
 <style>
-  #viewer{position:fixed;inset:0;z-index:100;background:#fff}
-  #viewer #frame{display:block;width:100%;height:100%;min-height:0;border:0}
-  #viewer #closeApp{position:absolute;top:8px;right:8px;background:#000b;color:#fff;border:0;border-radius:20px;padding:8px 14px}
+  #viewer{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:#1b1d23;color:#c9ccd3;font-size:13px}
+  #viewer button{display:flex;align-items:center;gap:6px;background:none;border:0;border-radius:8px;color:inherit;padding:7px 9px;white-space:nowrap}
+  #viewer button:hover:not(:disabled){background:#ffffff14} #viewer button:disabled{opacity:.3;cursor:default}
+  #viewer .ico{display:inline-flex} #viewer svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #tabbar,#toolbar{display:flex;align-items:center;gap:4px;padding:4px 10px;border-bottom:1px solid #3a3d45}
+  #tabList{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+  .tab{display:flex;align-items:center;flex:none;border-radius:8px;opacity:.65} .tab.on{opacity:1;background:#1d2c45;color:#5ea2ff;font-weight:700}
+  #viewer #toChat{margin-left:auto;border:1px solid #25508a;background:#16263f;color:#5ea2ff;font-weight:700}
+  #address{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid #3a3d45;border-radius:10px;background:#2a2c33}
+  #address span:last-child{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #viewer #closeApp{color:#f25555}
+  #pages{flex:1;min-height:0} #pages .page{height:100%;overflow:auto} #pages iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+  .start{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:16px;padding:40px 16px}
+  #viewer .start button{flex-direction:column;justify-content:center;width:110px;height:96px;border:1px solid #3a3d45;border-radius:18px;background:#25272e} .start b{font-size:28px}
 </style>
 <style>
   .badge{display:inline-block;flex:none;position:relative;width:15px;height:15px;margin-left:5px;border-radius:50%;background:#1d9bf0;vertical-align:-2px}
@@ -293,7 +304,15 @@
   <input type="range" id="cropZoom" min="1" max="5" step="any" aria-label="拡大縮小">
   <div><button type="button" id="cropCancel">キャンセル</button><button type="button" id="cropSave" class="send">保存</button></div>
 </dialog>
-<div id="viewer" hidden><iframe id="frame" title="アプリ"></iframe><button type="button" id="closeApp">✕ 閉じる</button></div>
+<div id="viewer" hidden>
+  <div id="tabbar"><div id="tabList"></div><button type="button" id="newTab" aria-label="新しいタブ"></button><button type="button" id="toChat">CHAT</button></div>
+  <div id="toolbar">
+    <button type="button" id="goBack" aria-label="戻る"></button><button type="button" id="goForward" aria-label="進む"></button>
+    <div id="address"></div>
+    <button type="button" id="reload" aria-label="再読み込み"></button><button type="button" id="closeApp" aria-label="閉じる"></button>
+  </div>
+  <div id="pages"></div>
+</div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
@@ -776,18 +795,88 @@
   };
   $('navChat').onclick = () => { closeDm(); page = 'chat'; inRoom = false; render(); };
   $('navApps').onclick = () => { closeDm(); page = 'home'; render(); };
-  function openApp(a) {
-    // 自分の管理画面は確認ダイアログが必要なので sandbox なし
-    if (a.trusted) $('frame').removeAttribute('sandbox');
-    else $('frame').setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals');
-    $('frame').src = a.url;
-    $('frame').title = a.name;
-    $('viewer').hidden = false;
+  // 仮想ブラウザ：タブごとに iframe と履歴（null はアプリ一覧）を持つ
+  const PATHS = {
+    home: 'M3 10l9-7 9 7v11h-6v-7H9v7H3z', globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M2 12h20M12 2c3 3 3 17 0 20M12 2c-3 3-3 17 0 20',
+    x: 'M18 6 6 18M6 6l12 12', plus: 'M12 5v14M5 12h14', left: 'M15 18l-6-6 6-6', right: 'M9 18l6-6-6-6',
+    lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', reload: 'M21 12a9 9 0 1 1-3-6.700L21 8M21 3v5h-5',
+  };
+  const svg = (name) => {
+    const e = el('span', 'ico');
+    e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+    return e;
+  };
+  let tabs = [], current = 0;
+  const appOf = (t) => t.hist[t.pos];
+
+  function makeTab(app = null) {
+    const t = { hist: [app], pos: 0, page: el('div', 'page') };
+    tabs.push(t);
+    $('pages').append(t.page);
+    load(t);
+    return t;
   }
-  function closeApp() { $('viewer').hidden = true; $('frame').removeAttribute('src'); }
+
+  function load(t) {
+    const a = appOf(t);
+    if (!a) {
+      t.page.replaceChildren(el('div', 'start', '', ...APPS.map((x) => btn('', '', () => {
+        if (t === tabs[0]) return openApp(x);
+        t.hist.splice(t.pos + 1, Infinity, x); t.pos++; load(t); draw();
+      }, el('b', '', x.icon || '⌖'), x.name))));
+      return;
+    }
+    const frame = el('iframe');
+    frame.title = a.name;
+    // 自分のページは sandbox なし（ダイアログやダウンロードを使うため）
+    if (!a.trusted) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals');
+    frame.src = a.url;
+    t.page.replaceChildren(frame);
+  }
+
+  function draw() {
+    const t = tabs[current];
+    tabs.forEach((x, i) => (x.page.hidden = i !== current));
+    $('tabList').replaceChildren(...tabs.map((x, i) => {
+      const name = i ? appOf(x)?.name ?? '新しいタブ' : 'ホーム';
+      const tab = el('div', `tab${i === current ? ' on' : ''}`, '', btn('', '', () => { current = i; draw(); }, svg(i ? 'globe' : 'home'), name));
+      if (i) {
+        const close = btn('', '', () => {
+          x.page.remove();
+          tabs.splice(i, 1);
+          if (current >= i) current--;
+          draw();
+        }, svg('x'));
+        close.setAttribute('aria-label', `${name}を閉じる`);
+        tab.append(close);
+      }
+      return tab;
+    }));
+    $('address').replaceChildren(svg('lock'), el('span', '', appOf(t)?.name ?? 'ホーム'));
+    $('goBack').disabled = t.pos === 0;
+    $('goForward').disabled = t.pos === t.hist.length - 1;
+  }
+
+  function openApp(a) {
+    if (!tabs.length) makeTab();
+    let i = tabs.findIndex((t) => appOf(t) === a);
+    if (i < 0) { makeTab(a); i = tabs.length - 1; }
+    current = i;
+    $('viewer').hidden = false;
+    draw();
+  }
+  const closeApp = () => ($('viewer').hidden = true);
+  const move = (step) => { const t = tabs[current]; t.pos += step; load(t); draw(); };
+  for (const [id, icon] of [['newTab', 'plus'], ['goBack', 'left'], ['goForward', 'right'], ['reload', 'reload'], ['closeApp', 'x']]) $(id).append(svg(icon));
   $('closeApp').onclick = closeApp;
+  $('toChat').onclick = () => { closeApp(); $(theme === 'insta' || theme === 'line' ? 'navDm' : 'navChat').click(); };
+  $('newTab').onclick = () => { makeTab(); current = tabs.length - 1; draw(); };
+  $('goBack').onclick = () => move(-1);
+  $('goForward').onclick = () => move(1);
+  $('reload').onclick = () => load(tabs[current]);
   window.addEventListener('message', (e) => {
-    if (e.origin === location.origin && e.source === $('frame').contentWindow && e.data === 'logout') $('logout').onclick();
+    const ours = [...$('pages').querySelectorAll('iframe')].some((f) => f.contentWindow === e.source);
+    if (e.origin === location.origin && ours && e.data === 'logout') $('logout').onclick();
   });
   function renderApps() {
     $('appList').replaceChildren(...APPS.map((a) => btn('', '', () => openApp(a), el('b', '', a.icon || '⌖'), a.name)));
