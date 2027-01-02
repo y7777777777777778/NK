@@ -12,13 +12,18 @@
   button,input{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:#404249;color:#fff} button{cursor:pointer}
   .danger{background:#c62828} #error{color:#ff8a8a}
 </style>
+<style>
+  .badge{display:inline-block;flex:none;position:relative;width:15px;height:15px;margin-left:5px;border-radius:50%;background:#1d9bf0;vertical-align:-2px}
+  .badge::after{content:"";position:absolute;left:5px;top:3px;width:3px;height:6px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  img.av{object-fit:cover;padding:0} #side .av.mini{width:22px;height:22px;margin-right:8px;vertical-align:middle}
+</style>
 </head>
 <body>
 <main>
   <h1>🛡 管理画面</h1>
   <p id="error" role="status"></p>
   <section><h2>サイトの公開</h2><div class="row"><span id="state"></span><button id="close"></button></div></section>
-  <section><h2>公式ルーム ✅</h2><form id="roomForm" class="row"><input id="roomName" placeholder="ルーム名" maxlength="20" required><button>作成</button></form><div id="rooms"></div></section>
+  <section><h2>公式ルーム</h2><form id="roomForm" class="row"><input id="roomName" placeholder="ルーム名" maxlength="20" required><button>作成</button></form><div id="rooms"></div></section>
   <section><h2>ユーザー（アク禁）</h2><div id="users"></div></section>
   <button id="logout">ログアウト</button>
 </main>
@@ -80,14 +85,23 @@
   }
 
   let rooms = [];
+  queueMicrotask(() => renderRooms());
   function renderRooms() {
-    $('rooms').replaceChildren(...rooms.map((r) => row(`# ${r.id}${r.official ? ' ✅' : ''}`,
-      button('削除', () => confirm(`${r.id} を削除しますか？`) && deleteDoc(doc(db, 'rooms', r.id)).catch(fail), 'danger'))));
+    const base = ['雑談', 'ゲーム', '勉強'];
+    const list = [...base.map((id) => ({ id, official: true, base: true })), ...rooms.filter((r) => !base.includes(r.id))];
+    $('rooms').replaceChildren(...list.map((r) => {
+      const line = row(`# ${r.id}`, ...(r.base ? [] : [button('削除', () => confirm(`${r.id} を削除しますか？`) && deleteDoc(doc(db, 'rooms', r.id)).catch(fail), 'danger')]));
+      if (r.official) {
+        const mark = Object.assign(document.createElement('i'), { className: 'badge', title: '公式' });
+        line.firstChild.append(mark);
+      }
+      return line;
+    }));
   }
   $('roomForm').onsubmit = (e) => {
     e.preventDefault();
     const name = $('roomName').value.trim();
-    if (!name || name.includes('/') || /^(\.\.?|__.*__)$/.test(name)) return fail('使えない名前です');
+    if (['雑談', 'ゲーム', '勉強'].includes(name) || /[✅✔☑]/.test(name) || !name || name.includes('/') || /^(\.\.?|__.*__)$/.test(name)) return fail('使えない名前です');
     setDoc(doc(db, 'rooms', name), { name, official: true, createdBy: auth.currentUser.uid, createdAt: serverTimestamp() }).catch(fail);
     $('roomName').value = '';
   };
