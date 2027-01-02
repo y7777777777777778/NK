@@ -9,7 +9,7 @@
   main{max-width:760px;margin:auto;display:grid;gap:16px}
   section{background:#2b2d31;border-radius:12px;padding:16px} h1,h2{margin:0 0 12px} h2{font-size:1.05rem}
   .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #3f4147} .row span{flex:1;min-width:180px;overflow-wrap:anywhere}
-  button,input{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:#404249;color:#fff} button{cursor:pointer}
+  button,input,select{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:#404249;color:#fff} button{cursor:pointer}
   .danger{background:#c62828} #error{color:#ff8a8a}
 </style>
 <style>
@@ -23,7 +23,7 @@
   <h1>🛡 管理画面</h1>
   <p id="error" role="status"></p>
   <section><h2>サイトの公開</h2><div class="row"><span id="state"></span><button id="close"></button></div></section>
-  <section><h2>公式ルーム</h2><form id="roomForm" class="row"><input id="roomName" placeholder="ルーム名" maxlength="20" required><button>作成</button></form><div id="rooms"></div></section>
+  <section><h2>公式ルーム</h2><form id="roomForm" class="row"><input id="roomName" placeholder="ルーム名" maxlength="20" required><select id="roomGender" aria-label="対象"><option value="">誰でも</option><option value="男性">男性のみ</option><option value="女性">女性のみ</option></select><button>作成</button></form><div id="rooms"></div></section>
   <section><h2>ユーザー（アク禁）</h2><div id="users"></div></section>
   <button id="logout">ログアウト</button>
 </main>
@@ -90,7 +90,7 @@
     const base = ['雑談', 'ゲーム', '勉強'];
     const list = [...base.map((id) => ({ id, official: true, base: true })), ...rooms.filter((r) => !base.includes(r.id))];
     $('rooms').replaceChildren(...list.map((r) => {
-      const line = row(`# ${r.id}`, ...(r.base ? [] : [button('削除', () => confirm(`${r.id} を削除しますか？`) && deleteDoc(doc(db, 'rooms', r.id)).catch(fail), 'danger')]));
+      const line = row(`# ${r.id}${r.gender ? `（${r.gender}のみ）` : ''}`, ...(r.base ? [] : [button('削除', () => confirm(`${r.id} を削除しますか？`) && deleteDoc(doc(db, 'rooms', r.id)).catch(fail), 'danger')]));
       if (r.official) {
         const mark = Object.assign(document.createElement('i'), { className: 'badge', title: '公式' });
         line.firstChild.append(mark);
@@ -102,7 +102,7 @@
     e.preventDefault();
     const name = $('roomName').value.trim();
     if (['雑談', 'ゲーム', '勉強'].includes(name) || /[✅✔☑]/.test(name) || !name || name.includes('/') || /^(\.\.?|__.*__)$/.test(name)) return fail('使えない名前です');
-    setDoc(doc(db, 'rooms', name), { name, official: true, createdBy: auth.currentUser.uid, createdAt: serverTimestamp() }).catch(fail);
+    setDoc(doc(db, 'rooms', name), { name, official: true, createdBy: auth.currentUser.uid, createdAt: serverTimestamp(), ...($('roomGender').value && { gender: $('roomGender').value }) }).catch(fail);
     $('roomName').value = '';
   };
 
