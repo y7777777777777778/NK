@@ -62,6 +62,39 @@
     #appsPage{align-items:center} #appsPage>*{width:100%;max-width:640px}
   }
 </style>
+<style>
+  html,body{height:100%;overflow:hidden} #home{max-width:none;height:100%}
+  nav button{display:flex;flex-direction:column;align-items:center;white-space:nowrap;font-size:11px;padding:8px 4px} nav b{font-size:22px;line-height:1.3}
+  #side{padding:0;gap:0;overflow:hidden} #sideItems{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:2px}
+  #sideTitle{margin:0;padding:16px;font-size:1rem;border-bottom:1px solid var(--line)}
+  .label{font-size:12px;font-weight:700;opacity:.65;padding:10px 8px 4px}
+  #settings{display:flex;gap:4px;align-items:center;justify-content:center} #settings select,#settings button{font-size:12px;padding:6px;min-width:0}
+  #list{display:flex;flex-direction:column} #list>:first-child{margin-top:auto} #list>*{flex:none}
+  #members{width:220px;background:var(--side);padding:8px 12px;overflow-y:auto} #members div.m{display:flex;gap:10px;align-items:center;padding:6px 0}
+  #me{display:flex;gap:8px;align-items:center;padding:8px;min-width:0} #me small{display:block;opacity:.6}
+  #appList button{font-size:13px} #appList b{display:block;font-size:30px}
+  [data-theme=insta]{--bubble:#efefef;--side:#fff} [data-theme=line]{--side:#fff}
+  [data-theme=discord] header{padding:10px 16px}
+  [data-theme=discord] nav button,[data-theme=discord] nav button[aria-pressed=true]{background:none;border:0;padding:0}
+  [data-theme=discord] nav b{width:48px;height:48px;border-radius:24px;background:#313338;color:#fff;display:grid;place-items:center;font-size:15px}
+  [data-theme=discord] nav [aria-pressed=true] b{border-radius:16px;background:#5865f2} [data-theme=discord] nav span{display:none}
+  [data-theme=discord] #chatForm{margin:0 16px 16px;border:0;border-radius:8px;background:#383a40}
+  [data-theme=discord] #chatText{border:0;background:none;outline:0} [data-theme=discord] .send{background:none;border:0;color:#b5bac1}
+  [data-theme=discord] .welcome{border-bottom:1px solid #45474f;margin-bottom:16px} .welcome h2{color:#fff;margin:0} .welcome p{opacity:.7}
+  [data-theme=insta] #chatForm,[data-theme=line] #chatForm{border:0} [data-theme=insta] #chatText,[data-theme=line] #chatText{border-radius:24px;padding:12px 18px}
+  [data-theme=line] #chatText{background:#f2f3f5} [data-theme=line] .send{border-radius:24px;background:#047a36}
+  @media(hover:hover){.msg .like.zero{visibility:hidden} .msg:hover .like.zero{visibility:visible}}
+  @media(min-width:700px){
+    nav{width:72px;padding:12px 8px;gap:12px}
+    [data-theme=discord] nav{width:72px;background:#1e1f22}
+    #side,[data-theme=discord] #side{width:240px} #members{flex:none}
+    [data-theme=insta] nav{width:220px;padding:24px 14px;gap:6px} [data-theme=insta] nav button{flex-direction:row;gap:14px;font-size:16px;padding:12px}
+    [data-theme=insta] nav button[aria-pressed=true]{background:#f2f2f2;border:0;color:#111;font-weight:700}
+    [data-theme=insta] #side,[data-theme=line] #side{width:340px}
+    [data-theme=line] nav{background:#2a3142} [data-theme=line] nav button{color:#fff} [data-theme=line] nav button[aria-pressed=true]{background:#047a36}
+    nav #settings{margin-top:auto;flex-direction:column} nav #settings>*{width:100%}
+  }
+</style>
 </head>
 <body>
 <div id="home" hidden>
@@ -69,13 +102,13 @@
   <header>
     <button type="button" id="back">‹</button>
     <h1 id="title"></h1>
-    <select id="theme" aria-label="デザイン変更">
+    <div id="settings"><select id="theme" aria-label="デザイン変更">
       <option value="">⚙ 標準</option><option value="discord">Discord風</option><option value="insta">インスタ風</option><option value="line">LINE風</option>
     </select>
-    <button type="button" id="logout">ログアウト</button>
+    <button type="button" id="logout">ログアウト</button></div>
   </header>
   <main>
-    <div id="side"></div>
+    <div id="side"><h2 id="sideTitle"></h2><div id="sideItems"></div><div id="foot"><div id="me"></div></div></div>
     <div id="content">
       <div id="list"></div>
       <p id="error" role="status"></p>
@@ -86,9 +119,10 @@
         <button class="send">送信</button>
       </form>
     </div>
+    <aside id="members"></aside>
     <section id="appsPage" hidden>
       <div class="card"><div id="date"></div><div id="clock"></div></div>
-      <div class="card name"><div><small>表示名</small><br><b id="myName"></b></div><button type="button" id="rename">✎ 変更</button></div>
+      <div class="card name"><span class="av" id="myAv"></span><div><small>表示名</small><br><b id="myName"></b></div><button type="button" id="rename">✎ 変更</button></div>
       <div id="appList"></div><iframe id="frame" title="アプリ" hidden></iframe></section>
   </main>
   </div>
@@ -175,7 +209,7 @@
 
   function likeButton(m, icon) {
     const likes = m.likes || [], on = likes.includes(uid);
-    return btn('like', `${on && icon === '♡' ? '❤️' : icon} ${likes.length || ''}`, () =>
+    return btn(likes.length ? 'like' : 'like zero', `${on && icon === '♡' ? '❤️' : icon} ${likes.length || ''}`, () =>
       updateDoc(m.ref, { likes: on ? arrayRemove(uid) : arrayUnion(uid) }).catch(fail('いいねできません。ルールを確認してください')));
   }
 
@@ -190,7 +224,7 @@
     if (insta && page === 'chat') page = 'home';
     const home = page === 'home', chat = page === 'chat', dm = page === 'dm';
     const roomList = line && chat && !inRoom && !wide, userList = dm && !partner && !wide;
-    const showSide = (discord && chat) || (wide && (dm || (line && chat)));
+    const showSide = (discord && chat) || (wide && (discord || dm || (line && chat)));
     document.documentElement.dataset.theme = theme;
     $('theme').value = theme;
     $('content').hidden = home;
@@ -201,7 +235,19 @@
     $('stampBtn').hidden = !line;
     if (!line || $('chatForm').hidden) $('stamps').hidden = true;
     $('navChat').hidden = insta;
-    $('navChat').textContent = line ? '💬 トーク' : '# チャット';
+    const set = (id, icon, label) => { $(id).innerHTML = `<b>${icon}</b><span>${label}</span>`; $(id).setAttribute('aria-label', label); };
+    set('navApps', '⌂', 'ホーム');
+    set('navChat', discord ? 'みん' : '💬', line ? 'トーク' : 'チャット');
+    set('navDm', discord ? 'DM' : '✉', 'DM');
+    $('myAv').textContent = profile ? [...profile.displayName][0] : '';
+    $('sideTitle').textContent = discord ? 'みんなのサーバー' : dm ? 'メッセージ' : 'トーク';
+    $('foot').hidden = !(discord && wide);
+    $('me').replaceChildren(...(profile ? [avatar(profile), el('div', '', profile.displayName, el('small', '', `@${profile.username}`))] : []));
+    const box = discord && wide ? $('foot') : wide ? document.querySelector('nav') : document.querySelector('header');
+    if ($('settings').parentElement !== box) box.append($('settings'));
+    $('members').hidden = !(discord && chat && wide && innerWidth >= 1000);
+    const members = profile ? [profile, ...users] : users;
+    $('members').replaceChildren(el('div', 'label', `メンバー — ${members.length}`), ...members.map((u) => el('div', 'm', '', avatar(u), el('span', '', u.displayName))));
     for (const [id, on] of [['navApps', home], ['navChat', chat], ['navDm', dm]]) $(id).setAttribute('aria-pressed', on);
     $('title').textContent = home ? 'ホーム' : dm ? (partner?.displayName ?? 'DM') : discord ? `# ${room}` : line ? (roomList ? 'トーク' : room) : 'チャット';
     $('chatText').placeholder = discord && chat ? `#${room} へメッセージを送信` : 'メッセージを入力';
@@ -219,13 +265,16 @@
       b.setAttribute('aria-pressed', u.id === partner?.id);
       return b;
     });
-    $('side').replaceChildren(...(!showSide ? [] : dm ? userRows() : line ? roomRows() : ROOMS.map((r) => {
+    const label = (t) => el('div', 'label', t);
+    $('sideItems').replaceChildren(...(!showSide ? [] : dm ? userRows() : line ? roomRows()
+      : home ? [label('アプリ'), ...APPS.map((a) => btn('', a.name, () => openApp(a)))]
+      : [label('テキストチャンネル'), ...ROOMS.map((r) => {
       const b = btn('', `# ${r}`, () => { room = r; render(); });
       b.setAttribute('aria-pressed', r === room);
       return b;
-    })));
+    })]));
 
-    const items = roomList ? roomRows() : userList ? userRows()
+    let items = roomList ? roomRows() : userList ? userRows()
       : dm ? dmMessages.map(bubble)
       : messages.filter((m) => roomOf(m) === (theme ? room : ROOMS[0])).map(bubble);
     const list = $('list'), view = [theme, page, room, inRoom, partner?.id].join();
@@ -233,6 +282,8 @@
     const bottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     const top = list.scrollTop;
     list.className = line && ((chat && !roomList) || (dm && partner)) ? 'talk' : '';
+    if (discord && chat) items.unshift(el('div', 'welcome', '', el('h2', '', `#${room} へようこそ！`), el('p', '', 'ここがこのチャンネルの始まりです。')));
+    if (dm && !partner && !userList) items = [el('div', 'label', '相手を選ぶとトークが始まります')];
     list.replaceChildren(...items);
     list.scrollTop = roomList || userList ? (changed ? 0 : top) : (changed || bottom ? list.scrollHeight : top);
     lastView = view;
@@ -294,11 +345,12 @@
   };
   $('navChat').onclick = () => { closeDm(); page = 'chat'; inRoom = false; render(); };
   $('navApps').onclick = () => { closeDm(); page = 'home'; render(); };
-  $('appList').replaceChildren(...APPS.map((a) => btn('', a.name, () => {
+  function openApp(a) {
     $('frame').setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
     $('frame').src = a.url;
     $('frame').hidden = false;
-  })));
+  }
+  $('appList').replaceChildren(...APPS.map((a) => btn('', '', () => openApp(a), el('b', '', '⌖'), a.name)));
   $('logout').onclick = () => { closeDm(); page = 'chat'; stopChat?.(); parent.postMessage('logout', location.origin); };
 
   if (window.parent === window) {
@@ -311,6 +363,8 @@
       render();
       try {
         profile = (await getDoc(doc(db, 'users', uid))).data() ?? null;
+        users = (await getDocs(collection(db, 'users'))).docs.filter((d) => d.id !== uid).map((d) => ({ id: d.id, ...d.data() }));
+        render();
         stopChat?.();
         stopChat = onSnapshot(query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
           messages = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
