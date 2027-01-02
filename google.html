@@ -10102,12 +10102,7 @@
   frame.title = '秘密のページ';
   frame.style.cssText = 'display:block;width:100%;height:100%;border:none;background:#fff;';
 
-  const closeButton = document.createElement('button');
-  closeButton.type = 'button';
-  closeButton.textContent = '閉じる（Esc）';
-  closeButton.style.cssText = 'position:absolute;top:8px;right:24px;opacity:0.6;cursor:pointer;';
-
-  secret.append(frame, closeButton);
+  secret.append(frame);
   document.body.appendChild(secret);
 
   function openSecret() {
@@ -10130,17 +10125,23 @@
     }
   }
 
-  document.addEventListener('keydown', onKey);
-  closeButton.addEventListener('click', closeSecret);
-
-  // iframe内でもキーが効くようにする
-  frame.addEventListener('load', () => {
+  // 枠と、その中の枠すべてでキーが効くようにする
+  function attach(iframe) {
     try {
-      frame.contentWindow.addEventListener('keydown', onKey);
-    } catch (err) {}
-  });
+      const win = iframe.contentWindow;
+      const doc = win.document;
+      win.addEventListener('keydown', onKey);
+      doc.addEventListener('load', (e) => {
+        if (e.target.tagName === 'IFRAME') attach(e.target);
+      }, true);
+      doc.querySelectorAll('iframe').forEach(attach);
+    } catch (err) {} // 別サイトの枠は操作できない
+  }
+
+  document.addEventListener('keydown', onKey);
+  frame.addEventListener('load', () => attach(frame));
 })();
-  </script>
+</script>
 </body>
 
 </html>
