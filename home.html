@@ -202,6 +202,11 @@
     [data-theme=line] nav #settings select,[data-theme=line] nav #settings button{color:#555;background:#fff}
   }
 </style>
+<style>
+  #viewer{position:fixed;inset:0;z-index:100;background:#fff}
+  #viewer #frame{display:block;width:100%;height:100%;min-height:0;border:0}
+  #viewer #closeApp{position:absolute;top:8px;right:8px;background:#000b;color:#fff;border:0;border-radius:20px;padding:8px 14px}
+</style>
 </head>
 <body>
 <div id="home" hidden>
@@ -231,11 +236,13 @@
       <div class="card"><div id="date"></div><div id="clock"></div></div>
       <div class="card name"><span class="av" id="myAv"></span><div><small>表示名</small><br><b id="myName"></b><br><small id="myId"></small></div><button type="button" id="rename">✎ 変更</button></div>
       <div id="friends"></div>
-      <div id="appList"></div><iframe id="frame" title="アプリ" hidden></iframe></section>
+      <div id="appList"></div></section>
   </main>
   </div>
   <nav><button type="button" id="navApps">⌂ ホーム</button><button type="button" id="navChat">チャット</button><button type="button" id="navDm">✉️ DM</button></nav>
 </div>
+
+<div id="viewer" hidden><iframe id="frame" title="アプリ"></iframe><button type="button" id="closeApp">✕ 閉じる</button></div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
@@ -481,11 +488,22 @@
   $('navChat').onclick = () => { closeDm(); page = 'chat'; inRoom = false; render(); };
   $('navApps').onclick = () => { closeDm(); page = 'home'; render(); };
   function openApp(a) {
-    $('frame').setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+    // 自分の管理画面は確認ダイアログが必要なので sandbox なし
+    if (a.trusted) $('frame').removeAttribute('sandbox');
+    else $('frame').setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals');
     $('frame').src = a.url;
-    $('frame').hidden = false;
+    $('frame').title = a.name;
+    $('viewer').hidden = false;
   }
-  $('appList').replaceChildren(...APPS.map((a) => btn('', '', () => openApp(a), el('b', '', '⌖'), a.name)));
+  function closeApp() { $('viewer').hidden = true; $('frame').removeAttribute('src'); }
+  $('closeApp').onclick = closeApp;
+  window.addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.source === $('frame').contentWindow && e.data === 'logout') $('logout').onclick();
+  });
+  function renderApps() {
+    $('appList').replaceChildren(...APPS.map((a) => btn('', '', () => openApp(a), el('b', '', a.icon || '⌖'), a.name)));
+  }
+  renderApps();
   $('logout').onclick = () => { closeDm(); page = 'chat'; stopChat?.(); parent.postMessage('logout', location.origin); };
 
   if (window.parent === window) {
@@ -498,6 +516,10 @@
       render();
       try {
         profile = (await getDoc(doc(db, 'users', uid))).data() ?? null;
+        if ((await getDoc(doc(db, 'admins', uid))).exists() && !APPS.some((a) => a.trusted)) {
+          APPS.push({ name: '管理画面', url: 'admin.html', icon: '🛡', trusted: true });
+          renderApps();
+        }
         users = (await getDocs(collection(db, 'users'))).docs.filter((d) => d.id !== uid).map((d) => ({ id: d.id, ...d.data() }));
         render();
         stopChat?.();
