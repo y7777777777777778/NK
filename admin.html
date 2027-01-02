@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理画面</title>
+<style>
+  body{margin:0;padding:56px 16px 24px;background:#1e1f22;color:#dbdee1;font-family:system-ui,"Noto Sans JP",sans-serif}
+  main{max-width:760px;margin:auto;display:grid;gap:16px}
+  section{background:#2b2d31;border-radius:12px;padding:16px} h1,h2{margin:0 0 12px} h2{font-size:1.05rem}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #3f4147} .row span{flex:1;min-width:180px;overflow-wrap:anywhere}
+  button,input{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:#404249;color:#fff} button{cursor:pointer}
+  .danger{background:#c62828} #error{color:#ff8a8a}
+</style>
+</head>
+<body>
+<main>
+  <h1>🛡 管理画面</h1>
+  <p id="error" role="status"></p>
+  <section><h2>サイトの公開</h2><div class="row"><span id="state"></span><button id="close"></button></div></section>
+  <section><h2>ユーザー（アク禁）</h2><div id="users"></div></section>
+  <button id="logout">ログアウト</button>
+</main>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+  const firebaseConfig = {
+    apiKey: "AIzaSyDcduIuLxeC_MdPPfEt6IPmaVmiZdVspL4",
+    authDomain: "nk-db-28aa9.firebaseapp.com",
+    projectId: "nk-db-28aa9",
+    storageBucket: "nk-db-28aa9.firebasestorage.app",
+    messagingSenderId: "455572244581",
+    appId: "1:455572244581:web:37abf453575ccbfda65e8c",
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const $ = (id) => document.getElementById(id);
+  let users = [], bans = new Set(), devices = {}, blocked = new Set(), closed = false;
+
+  const fail = (err) => { console.error(err); $('error').textContent = '操作できません。管理者の登録とルールを確認してください'; };
+  const button = (text, onclick, cls = '') => Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick, className: cls });
+  const row = (text, ...buttons) => {
+    const div = document.createElement('div');
+    div.className = 'row';
+    const span = document.createElement('span');
+    span.textContent = text;
+    div.append(span, ...buttons);
+    return div;
+  };
+  // 端末BAN：その人が使った端末とアカウントをまとめて停止・解除する
+  function setDeviceBan(u, on) {
+    if (!confirm(`${u.displayName} の端末を${on ? 'BAN' : '解除'}しますか？`)) return;
+    const save = (name, id) => (on ? setDoc(doc(db, name, id), { createdAt: serverTimestamp() }) : deleteDoc(doc(db, name, id)));
+    Promise.all([save('bans', u.id), ...devices[u.id].map((id) => save('bannedDevices', id))]).catch(fail);
+  }
+
+  function render() {
+    $('state').textContent = closed ? '閉鎖中（管理者だけ入れます）' : '公開中';
+    $('close').textContent = closed ? '公開する' : 'サイトを閉鎖する';
+    $('close').className = closed ? '' : 'danger';
+    $('users').replaceChildren(...users.map((u) => {
+      const banned = bans.has(u.id), own = devices[u.id] ?? [];
+      const deviceBanned = own.some((id) => blocked.has(id));
+      const buttons = u.id === auth.currentUser.uid ? [] : [
+        button(banned ? 'アク禁解除' : 'アク禁', () => {
+          if (!confirm(`${u.displayName} を${banned ? '解除' : 'アク禁'}しますか？`)) return;
+          const ref = doc(db, 'bans', u.id);
+          (banned ? deleteDoc(ref) : setDoc(ref, { createdAt: serverTimestamp() })).catch(fail);
+        }, banned ? '' : 'danger'),
+        ...(own.length ? [button(deviceBanned ? '端末BAN解除' : '端末BAN', () => setDeviceBan(u, !deviceBanned), deviceBanned ? '' : 'danger')] : []),
+      ];
+      const state = deviceBanned ? ' 📵端末BAN中' : banned ? ' ⛔アク禁中' : '';
+      return row(`${u.displayName}（@${u.username}）${state}　端末: ${own.length || '記録なし'}`, ...buttons);
+    }));
+  }
+
+  $('close').onclick = () => confirm(closed ? '公開しますか？' : '閉鎖しますか？') && setDoc(doc(db, 'config', 'site'), { closed: !closed }).catch(fail);
+  $('logout').onclick = () => parent.postMessage('logout', location.origin);
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user || !(await getDoc(doc(db, 'admins', user.uid))).exists()) return location.replace('roguin.html');
+    const watch = (name, apply) => onSnapshot(collection(db, name), (snap) => { apply(snap.docs); render(); }, fail);
+    watch('users', (docs) => (users = docs.map((d) => ({ id: d.id, ...d.data() }))));
+    watch('bans', (docs) => (bans = new Set(docs.map((d) => d.id))));
+    watch('userDevices', (docs) => (devices = Object.fromEntries(docs.map((d) => [d.id, d.data().devices ?? []]))));
+    watch('bannedDevices', (docs) => (blocked = new Set(docs.map((d) => d.id))));
+    onSnapshot(doc(db, 'config', 'site'), (d) => { closed = d.data()?.closed === true; render(); }, fail);
+  });
+</script>
+</body>
+</html>
