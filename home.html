@@ -211,6 +211,7 @@
   .badge{display:inline-block;flex:none;position:relative;width:15px;height:15px;margin-left:5px;border-radius:50%;background:#1d9bf0;vertical-align:-2px}
   .badge::after{content:"";position:absolute;left:5px;top:3px;width:3px;height:6px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
   img.av{object-fit:cover;padding:0} #side .av.mini{width:22px;height:22px;margin-right:8px;vertical-align:middle}
+  .tag{margin-left:6px;padding:1px 6px;border-radius:8px;font-size:10px;background:#8884;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -368,7 +369,9 @@
     b.setAttribute('aria-label', '公式');
     return b;
   };
-  const roomName = (r) => (official.has(r) ? [r, badge()] : [r]);
+  const genderOf = (r) => roomData.get(r)?.gender || '';
+  const isIn = (m, r) => roomOf(m) === r && (m.g || '') === genderOf(r);
+  const roomName = (r) => [r, ...(official.has(r) ? [badge()] : []), ...(genderOf(r) ? [el('span', 'tag', `${genderOf(r)}のみ`)] : [])];
   const roomIcon = (r, cls = '') => {
     const src = roomData.get(r)?.icon;
     if (!src) return el('span', `av group ${cls}`, [...r][0]);
@@ -399,7 +402,8 @@
     if (!name) return;
     if (/[✅✔☑]/.test(name) || name.length > 20 || name.includes('/') || /^(\.\.?|__.*__)$/.test(name)) return alert('使えない名前です');
     if (ROOMS.includes(name)) return alert('同じ名前のルームがあります');
-    setDoc(doc(db, 'rooms', name), { name, official: false, createdBy: uid, createdAt: serverTimestamp() })
+    const limited = profile?.gender && confirm(`${profile.gender}のみの部屋にしますか？\n（キャンセルすると誰でも入れる部屋）`);
+    setDoc(doc(db, 'rooms', name), { name, official: false, createdBy: uid, createdAt: serverTimestamp(), ...(limited && { gender: profile.gender }) })
       .then(() => { closeDm(); page = 'chat'; room = name; inRoom = true; render(); })
       .catch(fail('ルームを作れません。Firestoreのルールを確認してください'));
   }
@@ -452,7 +456,7 @@
       return b;
     };
     const roomRows = () => ROOMS.filter((r) => r.toLowerCase().includes(q)).map((r) => {
-      const last = messages.findLast((m) => roomOf(m) === r);
+      const last = messages.findLast((m) => isIn(m, r));
       return row(roomIcon(r), roomName(r), last?.text.slice(0, 22) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
         () => { closeDm(); page = 'chat'; room = r; inRoom = true; render(); });
     });
@@ -470,7 +474,7 @@
     $('friends').hidden = !line;
     $('friends').replaceChildren(label(`友だち ${users.length}`), ...(line && home ? userRows() : []));
 
-    const talk = dm ? dmMessages : messages.filter((m) => roomOf(m) === room);
+    const talk = dm ? dmMessages : messages.filter((m) => isIn(m, room));
     let items = inbox ? allRows() : userList ? userRows() : line ? lineTalk(talk, chat) : talk.map(bubble);
     if (discord && chat) items.unshift(el('div', 'welcome', '', el('h2', '', `#${room} へようこそ！`), el('p', '', 'ここがこのチャンネルの始まりです。')));
     if (dm && !partner && !userList && !inbox) items = [el('div', 'label', '相手を選ぶとトークが始まります')];
@@ -514,7 +518,7 @@
     if (!text || !profile) return;
     $('error').textContent = '';
     const dm = page === 'dm';
-    addDoc(dm ? collection(db, 'dms', pairId(), 'messages') : collection(db, 'messages'), {
+    addDoc(dm ? collection(db, 'dms', pairId(), 'messages') : genderOf(room) ? collection(db, 'genderChats', genderOf(room), 'messages') : collection(db, 'messages'), {
       uid, username: profile.username, displayName: profile.displayName, text,
       ...(!dm && { room }),
       createdAt: serverTimestamp(),
@@ -579,7 +583,8 @@
         render();
         stopRooms?.();
         stopRooms = onSnapshot(collection(db, 'rooms'), (snap) => {
-          const added = snap.docs.map((d) => d.id).filter((id) => !BASE_ROOMS.includes(id));
+          const visible = snap.docs.filter((d) => !d.data().gender || isAdmin || d.data().gender === profile?.gender);
+          const added = visible.map((d) => d.id).filter((id) => !BASE_ROOMS.includes(id));
           ROOMS = [...BASE_ROOMS, ...added];
           roomData = new Map(snap.docs.map((d) => [d.id, d.data()]));
           official = new Set([...BASE_ROOMS, ...snap.docs.filter((d) => d.data().official === true).map((d) => d.id)]);
@@ -587,10 +592,15 @@
           render();
         }, fail('ルーム一覧を読み込めません。Firestoreのルールを確認してください'));
         stopChat?.();
-        stopChat = onSnapshot(query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
-          messages = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
+        // 誰でも用 + 性別限定（自分の性別のみ。管理者は両方）を読み込んでまとめる
+        const groups = ['', ...(isAdmin ? ['男性', '女性'] : profile?.gender ? [profile.gender] : [])];
+        const parts = {};
+        const stops = groups.map((g) => onSnapshot(query(g ? collection(db, 'genderChats', g, 'messages') : collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
+          parts[g] = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }), g }));
+          messages = Object.values(parts).flat().sort((x, y) => x.createdAt.toMillis() - y.createdAt.toMillis());
           render();
-        }, fail('チャットを読み込めません。Firestoreのルールを確認してください'));
+        }, fail('チャットを読み込めません。Firestoreのルールを確認してください')));
+        stopChat = () => stops.forEach((stop) => stop());
       } catch (err) {
         fail('読み込みに失敗しました')(err);
       }
