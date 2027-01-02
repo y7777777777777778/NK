@@ -229,6 +229,15 @@
   #newsDialog::backdrop{background:#000b}
   #newsList{display:grid;gap:10px;margin:14px 0;max-height:55vh;overflow-y:auto}
   #newsDialog #newsClose{width:100%;background:var(--accent);color:#fff;border:0}
+  .lucide{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+  .reacts{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px} .mine .reacts{justify-content:flex-end} [data-theme=discord] .mine .reacts{justify-content:flex-start}
+  .chip,.more{font-size:12px;padding:1px 8px;border-radius:10px} .chip.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)} .more{border:0;background:none;opacity:.6}
+  .media{display:block;max-width:min(280px,100%);max-height:320px;border-radius:12px}
+  .date{align-self:center;font-size:12px;opacity:.75;margin:6px 0}
+  .count{display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:#f23f43;color:#fff;font:700 11px/18px sans-serif;text-align:center}
+  #bar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:90;width:min(440px,94vw);background:#111c;color:#fff;border:0;border-radius:12px;padding:12px 16px;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #menu{border:0;border-radius:16px;padding:14px;background:var(--card);color:var(--text);width:min(300px,90vw)} #menu::backdrop{background:#0008}
+  #menu[open]{display:grid;gap:8px} .emojis{display:flex;justify-content:space-between} .emojis button{font-size:22px;padding:4px;border:0;background:none} #menu .danger{background:#c62828;color:#fff}
 </style>
 </head>
 <body>
@@ -250,7 +259,7 @@
       <p id="error" role="status"></p>
       <div id="stamps" hidden></div>
       <form id="chatForm">
-        <button type="button" id="stampBtn">😊</button>
+        <button type="button" id="fileBtn" aria-label="ファイルを追加" hidden><svg class="lucide" viewBox="0 0 24 24"><path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.9-2.9l8.5-8.5"/></svg></button><input type="file" id="fileInput" hidden><button type="button" id="stampBtn">😊</button>
         <input id="chatText" maxlength="500" autocomplete="off" aria-label="メッセージ">
         <button class="send">送信</button>
       </form>
@@ -262,7 +271,7 @@
       <div id="friends"></div>
       <div id="appList"></div>
       <section id="news" hidden>
-        <div class="newsHead"><b>📢 お知らせ</b><small id="newsCount"></small></div>
+        <div class="newsHead"><b><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg> お知らせ</b><small id="newsCount"></small></div>
         <div id="newsTrack"></div>
         <div class="newsNav"><button type="button" id="newsPrev" aria-label="前のお知らせ">‹</button><button type="button" id="newsNext" aria-label="次のお知らせ">›</button></div>
       </section></section>
@@ -272,10 +281,12 @@
 </div>
 
 <dialog id="newsDialog">
-  <b>📢 お知らせ</b>
+  <b><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg> お知らせ</b>
   <div id="newsList"></div>
   <button type="button" id="newsClose" class="send">閉じる</button>
 </dialog>
+<button type="button" id="bar" role="status" hidden></button>
+<dialog id="menu"></dialog>
 <dialog id="crop">
   <b>アイコンを調整</b>
   <canvas id="cropView" width="256" height="256"></canvas>
@@ -287,7 +298,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
   import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-  import { getFirestore, doc, getDoc, getDocs, setDoc, serverTimestamp, collection, addDoc, updateDoc, arrayUnion, arrayRemove, query, orderBy, limit, onSnapshot }
+  import { getFirestore, doc, getDoc, getDocs, setDoc, serverTimestamp, collection, addDoc, updateDoc, deleteDoc, deleteField, query, orderBy, limit, onSnapshot }
     from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
   const app = initializeApp({
@@ -302,7 +313,7 @@
   const db = getFirestore(app);
 
   // ★ アプリ一覧とチャンネル（トークルーム）はここで追加
-  const APPS = [{ name: '本人確認', url: 'verify.html', icon: '🪪', trusted: true }, { name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' }];
+  const APPS = [{ name: 'LINEに送る', url: 'dengon.html', icon: '✉', trusted: true }, { name: '本人確認', url: 'verify.html', icon: '🪪', trusted: true }, { name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' }];
   const BASE_ROOMS = ['雑談', 'ゲーム', '勉強'];
   let ROOMS = [...BASE_ROOMS], official = new Set(BASE_ROOMS), roomData = new Map(), isAdmin = false, stopRooms = null, admins = new Set(), verified = new Set();
   const STAMPS = ['👍', '😂', '🥺', '🎉', '🙏', '❤️'];
@@ -363,15 +374,67 @@
   const roomOf = (m) => m.room || ROOMS[0];
   const time = (m) => m.createdAt.toDate().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-  function likeButton(m, icon) {
-    const likes = m.likes || [], on = likes.includes(uid);
-    return btn(likes.length ? 'like' : 'like zero', `${on && icon === '♡' ? '❤️' : icon} ${likes.length || ''}`, () =>
-      updateDoc(m.ref, { likes: on ? arrayRemove(uid) : arrayUnion(uid) }).catch(fail('いいねできません。ルールを確認してください')));
+  const EMOJI = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
+  let allReads = {}, dmLatest = {}, reads = null;
+  const files = {}, startedAt = Date.now();
+  const ms = (t) => t?.toMillis() ?? 0;
+  const keyOf = (m) => `room:${m.g || ''}:${roomOf(m)}`;
+  const seen = (key) => ms(reads?.r?.[key] ?? reads?.since);
+  const unread = (key, list) => (reads ? list.filter((m) => m.uid !== uid && !m.unsent && ms(m.createdAt) > seen(key)).length : 0);
+  const roomUnread = (r) => unread(`room:${genderOf(r)}:${r}`, messages.filter((m) => isIn(m, r)));
+  const dmUnread = (id) => unread(`dm:${id}`, dmLatest[id] ?? []);
+  const count = (n) => (n ? [el('span', 'count', n > 99 ? '99+' : String(n))] : []);
+
+  // 既読：自分の投稿は人数、DMは受け取った側にも表示
+  function readLabel(m) {
+    const t = ms(m.createdAt);
+    if (page === 'dm') return (m.uid === uid ? otherRead >= t : seen(`dm:${partner.id}`) >= t) ? '既読' : '';
+    if (m.uid !== uid) return '';
+    const n = Object.entries(allReads).filter(([id, d]) => id !== uid && ms(d.r?.[keyOf(m)]) >= t).length;
+    return n ? `既読 ${n}` : '';
   }
 
-  const bubble = (m) => el('div', `msg${m.uid === uid ? ' mine' : ''}${STAMPS.includes(m.text) ? ' stamp' : ''}`, '', avatar(m),
-    el('div', '', '', el('small', '', '', m.displayName, ...marks(m.uid), ` ${time(m)}`), el('div', 'text', m.text),
-      el('small', '', page === 'dm' && m.uid === uid && otherRead >= m.createdAt.toMillis() ? '既読' : ''), likeButton(m, theme === 'discord' ? '👍' : '♡')));
+  const react = (m, e) => updateDoc(m.ref, { [`reactions.${uid}`]: m.reactions?.[uid] === e ? deleteField() : e })
+    .catch(fail('リアクションできません。ルールを確認してください'));
+
+  function openMenu(m) {
+    const close = (run) => () => { $('menu').close(); run?.(); };
+    const canUnsend = m.uid === uid && Date.now() - ms(m.createdAt) < 2 * 3600e3;
+    $('menu').replaceChildren(
+      el('div', 'emojis', '', ...EMOJI.map((e) => btn('', e, close(() => react(m, e))))),
+      ...(canUnsend ? [btn('', '送信を取り消す', close(() => updateDoc(m.ref, { unsent: true, text: '', file: deleteField(), reactions: deleteField(), likes: deleteField() })
+        .then(() => m.file && isAdmin && deleteDoc(doc(db, 'files', m.file.id)))
+        .catch(fail('取り消せません（2時間を過ぎた可能性があります）'))))] : []),
+      ...(isAdmin ? [btn('danger', '管理者削除', close(() => confirm('削除しますか？（通知は出ません）') && deleteDoc(m.ref).catch(fail('削除できません'))))] : []),
+      btn('', '閉じる', close()));
+    $('menu').showModal();
+  }
+
+  function reactionBar(m) {
+    const all = { ...Object.fromEntries((m.likes || []).map((id) => [id, '❤️'])), ...m.reactions };
+    const chips = EMOJI.map((e) => [e, Object.values(all).filter((v) => v === e).length]).filter(([, n]) => n)
+      .map(([e, n]) => btn(`chip${all[uid] === e ? ' on' : ''}`, `${e} ${n}`, () => react(m, e)));
+    return el('div', 'reacts', '', ...chips, btn('more', '⋯', () => openMenu(m)));
+  }
+
+  // 本文。ファイルは表示するときに読み込む
+  function content(m) {
+    if (!m.file) return el('div', 'text', m.text);
+    const { id, name, type } = m.file, data = files[id];
+    if (data === undefined) {
+      files[id] = '';
+      getDoc(doc(db, 'files', id)).then((d) => { files[id] = d.data()?.data ?? ''; render(); }).catch(console.error);
+    }
+    if (!data) return el('div', 'text', `📎 ${name}`);
+    if (type.startsWith('image/')) return Object.assign(el('img', 'media'), { src: data, alt: name });
+    if (type.startsWith('video/')) return Object.assign(el('video', 'media'), { src: data, controls: true });
+    return Object.assign(el('a', 'text', `📎 ${name}`), { href: data, download: name });
+  }
+
+  const unsentRow = (m) => el('div', 'date', `${m.displayName}が送信を取り消しました`);
+
+  const bubble = (m) => (m.unsent ? unsentRow(m) : el('div', `msg${m.uid === uid ? ' mine' : ''}${STAMPS.includes(m.text) ? ' stamp' : ''}`, '', avatar(m),
+    el('div', '', '', el('small', '', '', m.displayName, ...marks(m.uid), ` ${time(m)}`), content(m), el('small', '', readLabel(m)), reactionBar(m))));
 
   const wideQuery = matchMedia('(min-width:700px)');
 
@@ -385,11 +448,10 @@
   // LINE風：日付の区切り、吹き出しの横に既読と時刻
   function lineTalk(items, group) {
     return items.flatMap((m, i) => {
-      const mine = m.uid === uid, stamp = STAMPS.includes(m.text);
-      const read = !group && mine && otherRead >= m.createdAt.toMillis();
-      const meta = el('div', 'meta', '', el('small', '', read ? '既読' : ''), el('small', '', hm(m)), likeButton(m, '♡'));
-      const body = el('div', '', '', el('small', 'who', '', ...(group && !mine ? [m.displayName, ...marks(m.uid)] : [])), el('div', 'line', '', el('div', 'text', m.text), meta));
-      const row = el('div', `msg${mine ? ' mine' : ''}${stamp ? ' stamp' : ''}`, '', avatar(m), body);
+      const mine = m.uid === uid;
+      const row = m.unsent ? unsentRow(m) : el('div', `msg${mine ? ' mine' : ''}${STAMPS.includes(m.text) ? ' stamp' : ''}`, '', avatar(m),
+        el('div', '', '', el('small', 'who', '', ...(group && !mine ? [m.displayName, ...marks(m.uid)] : [])),
+          el('div', 'line', '', content(m), el('div', 'meta', '', el('small', '', readLabel(m)), el('small', '', hm(m)))), reactionBar(m)));
       return i && day(items[i - 1]) === day(m) ? [row] : [el('div', 'date', day(m)), row];
     });
   }
@@ -526,6 +588,9 @@
     if (dm && partner) $('title').append(...marks(partner.id));
     $('iconBtn').hidden = !(chat && !inbox && canEdit(room));
     $('chatText').placeholder = discord && chat ? `#${room} へメッセージを送信` : insta ? 'メッセージ…' : 'メッセージを入力';
+    for (const [id, n] of [['navChat', uni ? 0 : ROOMS.reduce((a, x) => a + roomUnread(x), 0)],
+      ['navDm', users.reduce((a, u) => a + dmUnread(u.id), 0) + (uni ? ROOMS.reduce((a, x) => a + roomUnread(x), 0) : 0)]]) $(id).append(...count(n));
+    $('fileBtn').hidden = !isAdmin;
     $('myName').replaceChildren(profile?.displayName ?? '', ...marks(uid));
     $('myId').textContent = profile ? `@${profile.username}` : '';
     $('myAv').textContent = profile ? [...profile.displayName][0] : '';
@@ -541,24 +606,24 @@
 
     const label = (t) => el('div', 'label', t);
     const q = uni ? $('search').value.trim().toLowerCase() : '';
-    const row = (icon, name, sub, when, on, onclick) => {
-      const b = btn('room', '', onclick, icon, el('span', 'info', '', el('b', '', '', ...[].concat(name)), el('small', '', sub)), el('small', 'when', when));
+    const row = (icon, name, sub, when, on, onclick, n) => {
+      const b = btn('room', '', onclick, icon, el('span', 'info', '', el('b', '', '', ...[].concat(name)), el('small', '', sub)), el('small', 'when', '', when, ...count(n)));
       b.setAttribute('aria-pressed', on);
       return b;
     };
     const roomRows = () => ROOMS.filter((r) => r.toLowerCase().includes(q)).map((r) => {
       const last = messages.findLast((m) => isIn(m, r));
-      return row(roomIcon(r), roomName(r), last?.text.slice(0, 22) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
-        () => { closeDm(); page = 'chat'; room = r; inRoom = true; render(); });
+      return row(roomIcon(r), roomName(r), (last?.unsent ? '送信を取り消しました' : last?.text.slice(0, 22)) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
+        () => { closeDm(); page = 'chat'; room = r; inRoom = true; render(); }, roomUnread(r));
     });
     const userRows = () => users.filter((u) => `${u.displayName}${u.username}`.toLowerCase().includes(q)).map((u) =>
-      row(avatar(u), [u.displayName, ...marks(u.id)], `@${u.username}`, '', u.id === partner?.id, () => { page = 'dm'; openDm(u); }));
+      row(avatar(u), [u.displayName, ...marks(u.id)], `@${u.username}`, '', u.id === partner?.id, () => { page = 'dm'; openDm(u); }, dmUnread(u.id)));
     const allRows = () => [...(insta ? [label('みんなの会話')] : []), ...roomRows(), addRoomRow(), ...(insta ? [label('ダイレクトメッセージ')] : []), ...userRows()];
 
     $('sideItems').replaceChildren(...(!showSide ? [] : uni ? allRows() : dm ? userRows()
       : home ? [label('アプリ'), ...APPS.map((a) => btn('', a.name, () => openApp(a)))]
       : [label('テキストチャンネル'), ...ROOMS.map((r) => {
-        const b = btn('', '', () => { room = r; render(); }, roomData.get(r)?.icon ? roomIcon(r, 'mini') : '# ', ...roomName(r));
+        const b = btn('', '', () => { room = r; render(); }, roomData.get(r)?.icon ? roomIcon(r, 'mini') : '# ', ...roomName(r), ...count(roomUnread(r)));
         b.setAttribute('aria-pressed', r === room);
         return b;
       }), addRoomRow()]));
@@ -577,6 +642,12 @@
     list.replaceChildren(...items);
     list.scrollTop = inbox || userList ? (changed ? 0 : top) : (changed || bottom ? list.scrollHeight : top);
     lastView = view;
+    const key = document.hidden || home || inbox || userList ? '' : dm ? partner && `dm:${partner.id}` : `room:${genderOf(room)}:${room}`;
+    const last = key && reads && talk.findLast((m) => m.uid !== uid);
+    if (last && ms(last.createdAt) > seen(key)) {
+      reads.r = { ...reads.r, [key]: last.createdAt };
+      setDoc(doc(db, 'reads', uid), { r: { [key]: serverTimestamp() } }, { merge: true }).catch(console.error);
+    }
   }
 
   // お知らせ：カルーセル表示と、新着があるときの一覧ポップアップ
@@ -636,17 +707,55 @@
     }
   };
 
-  function send(text) {
+  function send(text, file) {
     if (!text || !profile) return;
     $('error').textContent = '';
     const dm = page === 'dm';
     addDoc(dm ? collection(db, 'dms', pairId(), 'messages') : genderOf(room) ? collection(db, 'genderChats', genderOf(room), 'messages') : collection(db, 'messages'), {
-      uid, username: profile.username, displayName: profile.displayName, text,
+      uid, username: profile.username, displayName: profile.displayName, text, ...(file && { file }),
       ...(!dm && { room }),
       createdAt: serverTimestamp(),
     }).catch(fail('送信できません。Firestoreのルールを確認してください'));
     $('list').scrollTop = $('list').scrollHeight;
   }
+
+  // 通知バー
+  let barTimer;
+  function notify(text, open) {
+    $('bar').textContent = text;
+    $('bar').hidden = false;
+    $('bar').onclick = () => { $('bar').hidden = true; open(); };
+    clearTimeout(barTimer);
+    barTimer = setTimeout(() => ($('bar').hidden = true), 5000);
+  }
+  const fresh = (m) => m.uid !== uid && !m.unsent && ms(m.createdAt) > startedAt;
+
+  // 管理者のみ：写真・動画・ファイル（保存できるのは約650KBまで。写真は自動で縮小）
+  const toDataUrl = (blob) => new Promise((res, rej) => Object.assign(new FileReader(), { onload() { res(this.result); }, onerror: rej }).readAsDataURL(blob));
+  $('fileBtn').onclick = () => $('fileInput').click();
+  $('fileInput').onchange = async () => {
+    const f = $('fileInput').files[0];
+    $('fileInput').value = '';
+    if (!f) return;
+    try {
+      let blob = f, type = f.type || 'application/octet-stream';
+      if (type.startsWith('image/') && type !== 'image/gif') {
+        const img = await createImageBitmap(f), k = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const c = Object.assign(document.createElement('canvas'), { width: img.width * k, height: img.height * k });
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.75));
+        type = 'image/jpeg';
+      }
+      const data = await toDataUrl(blob);
+      if (data.length > 900000) return alert('大きすぎます（約650KBまで）');
+      const ref = doc(collection(db, 'files'));
+      await setDoc(ref, { data, uid, createdAt: serverTimestamp() });
+      files[ref.id] = data;
+      send(f.name.slice(0, 100), { id: ref.id, name: f.name.slice(0, 100), type });
+    } catch (err) {
+      fail('ファイルを送れません。ルールを確認してください')(err);
+    }
+  };
 
   $('chatForm').onsubmit = (e) => { e.preventDefault(); send($('chatText').value.trim()); $('chatText').value = ''; };
   $('stampBtn').onclick = () => ($('stamps').hidden = !$('stamps').hidden);
@@ -730,10 +839,34 @@
         const groups = ['', ...(isAdmin ? ['男性', '女性'] : profile?.gender ? [profile.gender] : [])];
         const parts = {};
         const stops = groups.map((g) => onSnapshot(query(g ? collection(db, 'genderChats', g, 'messages') : collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
+          for (const c of snap.docChanges?.() ?? []) {
+            const m = { ...c.doc.data({ serverTimestamps: 'estimate' }), g };
+            if (c.type === 'added' && fresh(m) && !(page === 'chat' && roomOf(m) === room && !document.hidden))
+              notify(`# ${roomOf(m)}　${m.displayName}：${m.text.slice(0, 40)}`, () => { closeDm(); page = 'chat'; room = roomOf(m); inRoom = true; render(); });
+          }
           parts[g] = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }), g }));
           messages = Object.values(parts).flat().sort((x, y) => x.createdAt.toMillis() - y.createdAt.toMillis());
           render();
         }, fail('チャットを読み込めません。Firestoreのルールを確認してください')));
+        const mine = doc(db, 'reads', uid);
+        stops.push(onSnapshot(collection(db, 'reads'), (snap) => {
+          allReads = Object.fromEntries(snap.docs.map((d) => [d.id, d.data({ serverTimestamps: 'estimate' })]));
+          reads = allReads[uid] ?? reads;
+          render();
+        }, fail('既読を読み込めません。ルールを確認してください')));
+        if (!(await getDoc(mine)).exists()) await setDoc(mine, { since: serverTimestamp(), r: {} });
+        // DMの未読と通知
+        for (const u of users) {
+          stops.push(onSnapshot(query(collection(db, 'dms', [uid, u.id].sort().join('_'), 'messages'), orderBy('createdAt', 'desc'), limit(30)), (snap) => {
+            dmLatest[u.id] = snap.docs.map((d) => d.data({ serverTimestamps: 'estimate' }));
+            for (const c of snap.docChanges?.() ?? []) {
+              const m = c.doc.data({ serverTimestamps: 'estimate' });
+              if (c.type === 'added' && fresh(m) && !(page === 'dm' && partner?.id === u.id && !document.hidden))
+                notify(`✉ ${m.displayName}：${m.text.slice(0, 40)}`, () => { page = 'dm'; openDm(u); });
+            }
+            render();
+          }, console.error));
+        }
         stopChat = () => stops.forEach((stop) => stop());
       } catch (err) {
         fail('読み込みに失敗しました')(err);
