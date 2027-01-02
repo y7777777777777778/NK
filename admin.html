@@ -9,7 +9,7 @@
   main{max-width:760px;margin:auto;display:grid;gap:16px}
   section{background:#2b2d31;border-radius:12px;padding:16px} h1,h2{margin:0 0 12px} h2{font-size:1.05rem}
   .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #3f4147} .row span{flex:1;min-width:180px;overflow-wrap:anywhere}
-  button,input,select{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:#404249;color:#fff} button{cursor:pointer}
+  textarea,button,input,select{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:#404249;color:#fff} button{cursor:pointer}
   .danger{background:#c62828} #error{color:#ff8a8a}
 </style>
 <style>
@@ -26,6 +26,9 @@
   <h1>🛡 管理画面</h1>
   <p id="error" role="status"></p>
   <section><h2>サイトの公開</h2><div class="row"><span id="state"></span><button id="close"></button></div></section>
+  <section><h2>📢 お知らせ</h2>
+    <form id="newsForm" style="display:grid;gap:8px"><input id="newsTitle" placeholder="タイトル" maxlength="50" required><textarea id="newsBody" placeholder="本文" maxlength="500" rows="3" required></textarea>
+    <label><input type="checkbox" id="newsImportant"> 重要（赤い枠）</label><button>全員に表示する</button></form><div id="newsRows"></div></section>
   <section><h2>本人確認の申請</h2><div id="requests"></div></section>
   <section><h2>公式ルーム</h2><form id="roomForm" class="row"><input id="roomName" placeholder="ルーム名" maxlength="20" required><select id="roomGender" aria-label="対象"><option value="">誰でも</option><option value="男性">男性のみ</option><option value="女性">女性のみ</option></select><button>作成</button></form><div id="rooms"></div></section>
   <section><h2>ユーザー（アク禁）</h2><div id="users"></div></section>
@@ -130,6 +133,14 @@
     $('roomName').value = '';
   };
 
+  $('newsForm').onsubmit = (e) => {
+    e.preventDefault();
+    const title = $('newsTitle').value.trim(), body = $('newsBody').value.trim();
+    if (!title || !body) return;
+    setDoc(doc(collection(db, 'news')), { title, body, important: $('newsImportant').checked, createdAt: serverTimestamp() })
+      .then(() => $('newsForm').reset()).catch(fail);
+  };
+
   $('close').onclick = () => confirm(closed ? '公開しますか？' : '閉鎖しますか？') && setDoc(doc(db, 'config', 'site'), { closed: !closed }).catch(fail);
   $('logout').onclick = () => parent.postMessage('logout', location.origin);
 
@@ -146,6 +157,11 @@
     });
     watch('verifyCodes', (docs) => (requests = docs.map((d) => ({ id: d.id, ...d.data() }))));
     watch('lineLinks', (docs) => (links = Object.fromEntries(docs.map((d) => [d.data().uid, { id: d.id, ...d.data() }]))));
+    watch('news', (docs) => $('newsRows').replaceChildren(...docs.map((d) => {
+      const n = d.data();
+      return row(`${n.important ? '【重要】' : ''}${n.title}`,
+        button('削除', () => confirm(`「${n.title}」を削除しますか？`) && deleteDoc(doc(db, 'news', d.id)).catch(fail), 'danger'));
+    })));
     watch('userDevices', (docs) => (devices = Object.fromEntries(docs.map((d) => [d.id, d.data().devices ?? []]))));
     watch('bannedDevices', (docs) => (blocked = new Set(docs.map((d) => d.id))));
     onSnapshot(doc(db, 'config', 'site'), (d) => { closed = d.data()?.closed === true; render(); }, fail);
