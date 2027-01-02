@@ -49,7 +49,7 @@
   const auth = getAuth(app);
   const db = getFirestore(app);
   const $ = (id) => document.getElementById(id);
-  let links = {}, requests = [], admins = new Set(), verified = new Set(), users = [], bans = new Set(), devices = {}, blocked = new Set(), closed = false;
+  let manual = new Set(), links = {}, requests = [], admins = new Set(), verified = new Set(), users = [], bans = new Set(), devices = {}, blocked = new Set(), closed = false;
 
   const fail = (err) => { console.error(err); $('error').textContent = '操作できません。管理者の登録とルールを確認してください'; };
   const button = (text, onclick, cls = '') => Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick, className: cls });
@@ -94,11 +94,13 @@
           const ref = doc(db, 'bans', u.id);
           (banned ? deleteDoc(ref) : setDoc(ref, { createdAt: serverTimestamp() })).catch(fail);
         }, banned ? '' : 'danger'),
+        ...(!verified.has(u.id) ? [button('特別許可', () => confirm(`${u.displayName}（@${u.username}）本人だと確認できましたか？ 本人確認済みにします`)
+          && setDoc(doc(db, 'verified', u.id), { manual: true, createdAt: serverTimestamp() }).then(() => deleteDoc(doc(db, 'verifyCodes', u.id))).catch(fail))] : []),
         ...(verified.has(u.id) ? [button('確認を取消', () => confirm(`${u.displayName} の本人確認を取り消しますか？`) && Promise.all([deleteDoc(doc(db, 'verified', u.id)), ...(links[u.id] ? [deleteDoc(doc(db, 'lineLinks', links[u.id].id))] : [])]).catch(fail))] : []),
         ...(own.length ? [button(deviceBanned ? '端末BAN解除' : '端末BAN', () => setDeviceBan(u, !deviceBanned), deviceBanned ? '' : 'danger')] : []),
       ];
       const state = deviceBanned ? ' 📵端末BAN中' : banned ? ' ⛔アク禁中' : '';
-      const line = row(`${u.displayName}（@${u.username}）${state}　端末: ${own.length || '記録なし'}${links[u.id] ? `　LINE: ${links[u.id].lineName}` : ''}`, ...buttons);
+      const line = row(`${u.displayName}（@${u.username}）${state}　端末: ${own.length || '記録なし'}${links[u.id] ? `　LINE: ${links[u.id].lineName}` : manual.has(u.id) ? '　特別許可' : ''}`, ...buttons);
       for (const [set, cls] of [[admins, 'crown'], [verified, 'badge']]) {
         if (set.has(u.id)) line.firstChild.append(Object.assign(document.createElement('i'), { className: cls }));
       }
@@ -138,7 +140,10 @@
     watch('bans', (docs) => (bans = new Set(docs.map((d) => d.id))));
     onSnapshot(collection(db, 'rooms'), (snap) => { rooms = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderRooms(); }, fail);
     watch('admins', (docs) => (admins = new Set(docs.map((d) => d.id))));
-    watch('verified', (docs) => (verified = new Set(docs.map((d) => d.id))));
+    watch('verified', (docs) => {
+      verified = new Set(docs.map((d) => d.id));
+      manual = new Set(docs.filter((d) => d.data().manual).map((d) => d.id));
+    });
     watch('verifyCodes', (docs) => (requests = docs.map((d) => ({ id: d.id, ...d.data() }))));
     watch('lineLinks', (docs) => (links = Object.fromEntries(docs.map((d) => [d.data().uid, { id: d.id, ...d.data() }]))));
     watch('userDevices', (docs) => (devices = Object.fromEntries(docs.map((d) => [d.id, d.data().devices ?? []]))));
