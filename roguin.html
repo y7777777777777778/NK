@@ -89,12 +89,13 @@
 </form>
 
 <iframe id="homeFrame" title="ホーム" hidden></iframe>
+<button type="button" id="adminBtn" style="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:10;background:#c62828;color:#fff" hidden></button>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged }
     from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-  import { getFirestore, doc, setDoc, serverTimestamp }
+  import { getFirestore, doc, setDoc, getDoc, onSnapshot, arrayUnion, serverTimestamp }
     from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
   // Firebaseのウェブアプリ設定
@@ -166,20 +167,65 @@
     message('');
   }
 
-  // ログインできたら home.html を画面全体の iframe で開く
-  function showHome() {
+  // この端末（ブラウザ）の目印
+  let deviceId = '';
+  try { deviceId = localStorage.getItem('deviceId') || ''; } catch {}
+  if (!deviceId) {
+    deviceId = crypto.randomUUID();
+    try { localStorage.setItem('deviceId', deviceId); } catch {}
+  }
+
+  let stopGate = [];
+  function stopWatch() { stopGate.forEach((stop) => stop()); stopGate = []; }
+
+  function openFrame(page) {
+    $('homeFrame').src = page;
+    $('adminBtn').textContent = page === 'admin.html' ? 'サイトを開く' : '🛡 管理画面';
+  }
+  $('adminBtn').onclick = () => openFrame($('homeFrame').getAttribute('src') === 'admin.html' ? 'home.html' : 'admin.html');
+
+  function showHome(admin) {
     $('form').reset();
     $('form').hidden = true;
     $('theme').hidden = true;
-    if (!$('homeFrame').getAttribute('src')) $('homeFrame').src = 'home.html';
+    if (!$('homeFrame').getAttribute('src')) openFrame(admin ? 'admin.html' : 'home.html');
     $('homeFrame').hidden = false;
+    $('adminBtn').hidden = !admin;
   }
 
   function showForm() {
+    stopWatch();
     $('homeFrame').removeAttribute('src');
     $('homeFrame').hidden = true;
+    $('adminBtn').hidden = true;
     $('form').hidden = false;
     $('theme').hidden = false;
+  }
+
+  async function kick(text) {
+    showForm();
+    await signOut(auth);
+    setMode('login');
+    message(text, true);
+  }
+
+  // 管理者・アク禁・サイト閉鎖を常に監視する
+  function watch(user) {
+    stopWatch();
+    let admin, banned, closed, blocked;
+    const update = () => {
+      if (admin === undefined || banned === undefined || closed === undefined || blocked === undefined) return;
+      if (!admin && (blocked || banned || closed)) return kick(blocked ? 'この端末は利用停止されています' : banned ? 'このアカウントは利用停止されています' : '現在サイトは閉鎖中です');
+      showHome(admin);
+    };
+    const fail = (err) => { console.error(err); kick('確認できません。Firestoreのルールを確認してください'); };
+    setDoc(doc(db, 'userDevices', user.uid), { devices: arrayUnion(deviceId) }, { merge: true }).catch(console.error);
+    stopGate = [
+      onSnapshot(doc(db, 'bannedDevices', deviceId), (d) => { blocked = d.exists(); update(); }, fail),
+      onSnapshot(doc(db, 'admins', user.uid), (d) => { admin = d.exists(); update(); }, fail),
+      onSnapshot(doc(db, 'bans', user.uid), (d) => { banned = d.exists(); update(); }, fail),
+      onSnapshot(doc(db, 'config', 'site'), (d) => { closed = d.data()?.closed === true; update(); }, fail),
+    ];
   }
 
   // home.html のログアウトボタンから届く合図
@@ -223,6 +269,7 @@
         const displayName = $('displayName').value.trim();
         const gender = document.querySelector('input[name=gender]:checked').value;
         if (!displayName || displayName.length > 30) throw { code: 'name' };
+        if ((await getDoc(doc(db, 'bannedDevices', deviceId))).exists()) throw { code: 'device' };
         ({ user } = await createUserWithEmailAndPassword(auth, toEmail(id), password));
         try {
           await withTimeout(setDoc(doc(db, 'users', user.uid), { displayName, username: id, gender, createdAt: serverTimestamp() }));
@@ -233,11 +280,12 @@
       } else {
         ({ user } = await signInWithEmailAndPassword(auth, toEmail(id), password));
       }
-      showHome();
       message('');
+      watch(user);
     } catch (err) {
       console.error(err);
-      message(err.code === 'name' ? '表示名は1〜30文字で入力してください' : errors[err.code] ?? 'エラーが発生しました', true);
+      message(err.code === 'device' ? 'この端末は利用停止されています'
+        : err.code === 'name' ? '表示名は1〜30文字で入力してください' : errors[err.code] ?? 'エラーが発生しました', true);
     } finally {
       busy = false;
       $('submit').disabled = false;
@@ -249,7 +297,7 @@
   // 再読み込みしてもログイン状態を保つ
   onAuthStateChanged(auth, (user) => {
     if (busy) return;
-    if (user) showHome();
+    if (user) watch(user);
     else showForm();
   });
 </script>
