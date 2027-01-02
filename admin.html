@@ -17,12 +17,16 @@
   .badge::after{content:"";position:absolute;left:5px;top:3px;width:3px;height:6px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
   img.av{object-fit:cover;padding:0} #side .av.mini{width:22px;height:22px;margin-right:8px;vertical-align:middle}
 </style>
+<style>
+  .crown{display:inline-block;flex:none;width:17px;height:13px;margin-left:5px;vertical-align:-1px;background:linear-gradient(#ffd84d,#f0a500);clip-path:polygon(0 15%,28% 48%,50% 0,72% 48%,100% 15%,88% 100%,12% 100%)}
+</style>
 </head>
 <body>
 <main>
   <h1>🛡 管理画面</h1>
   <p id="error" role="status"></p>
   <section><h2>サイトの公開</h2><div class="row"><span id="state"></span><button id="close"></button></div></section>
+  <section><h2>本人確認の申請</h2><div id="requests"></div></section>
   <section><h2>公式ルーム</h2><form id="roomForm" class="row"><input id="roomName" placeholder="ルーム名" maxlength="20" required><select id="roomGender" aria-label="対象"><option value="">誰でも</option><option value="男性">男性のみ</option><option value="女性">女性のみ</option></select><button>作成</button></form><div id="rooms"></div></section>
   <section><h2>ユーザー（アク禁）</h2><div id="users"></div></section>
   <button id="logout">ログアウト</button>
@@ -45,7 +49,7 @@
   const auth = getAuth(app);
   const db = getFirestore(app);
   const $ = (id) => document.getElementById(id);
-  let users = [], bans = new Set(), devices = {}, blocked = new Set(), closed = false;
+  let links = {}, requests = [], admins = new Set(), verified = new Set(), users = [], bans = new Set(), devices = {}, blocked = new Set(), closed = false;
 
   const fail = (err) => { console.error(err); $('error').textContent = '操作できません。管理者の登録とルールを確認してください'; };
   const button = (text, onclick, cls = '') => Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick, className: cls });
@@ -64,7 +68,20 @@
     Promise.all([save('bans', u.id), ...devices[u.id].map((id) => save('bannedDevices', id))]).catch(fail);
   }
 
+  function renderRequests() {
+    const drop = (id) => deleteDoc(doc(db, 'verifyCodes', id));
+    $('requests').replaceChildren(...(requests.length ? requests.map((r) => {
+      const u = users.find((x) => x.id === r.id);
+      const name = u ? `${u.displayName}（@${u.username}）` : r.id;
+      return row(`${r.code}　${name}`,
+        button('承認', () => confirm(`LINEで ${r.code} を受け取りましたか？ ${name} を承認します`)
+          && setDoc(doc(db, 'verified', r.id), { createdAt: serverTimestamp() }).then(() => drop(r.id)).catch(fail)),
+        button('却下', () => confirm(`${name} の申請を却下しますか？`) && drop(r.id).catch(fail), 'danger'));
+    }) : [row('申請はありません')]));
+  }
+
   function render() {
+    renderRequests();
     $('state').textContent = closed ? '閉鎖中（管理者だけ入れます）' : '公開中';
     $('close').textContent = closed ? '公開する' : 'サイトを閉鎖する';
     $('close').className = closed ? '' : 'danger';
@@ -77,10 +94,15 @@
           const ref = doc(db, 'bans', u.id);
           (banned ? deleteDoc(ref) : setDoc(ref, { createdAt: serverTimestamp() })).catch(fail);
         }, banned ? '' : 'danger'),
+        ...(verified.has(u.id) ? [button('確認を取消', () => confirm(`${u.displayName} の本人確認を取り消しますか？`) && Promise.all([deleteDoc(doc(db, 'verified', u.id)), ...(links[u.id] ? [deleteDoc(doc(db, 'lineLinks', links[u.id].id))] : [])]).catch(fail))] : []),
         ...(own.length ? [button(deviceBanned ? '端末BAN解除' : '端末BAN', () => setDeviceBan(u, !deviceBanned), deviceBanned ? '' : 'danger')] : []),
       ];
       const state = deviceBanned ? ' 📵端末BAN中' : banned ? ' ⛔アク禁中' : '';
-      return row(`${u.displayName}（@${u.username}）${state}　端末: ${own.length || '記録なし'}`, ...buttons);
+      const line = row(`${u.displayName}（@${u.username}）${state}　端末: ${own.length || '記録なし'}${links[u.id] ? `　LINE: ${links[u.id].lineName}` : ''}`, ...buttons);
+      for (const [set, cls] of [[admins, 'crown'], [verified, 'badge']]) {
+        if (set.has(u.id)) line.firstChild.append(Object.assign(document.createElement('i'), { className: cls }));
+      }
+      return line;
     }));
   }
 
@@ -92,7 +114,7 @@
     $('rooms').replaceChildren(...list.map((r) => {
       const line = row(`# ${r.id}${r.gender ? `（${r.gender}のみ）` : ''}`, ...(r.base ? [] : [button('削除', () => confirm(`${r.id} を削除しますか？`) && deleteDoc(doc(db, 'rooms', r.id)).catch(fail), 'danger')]));
       if (r.official) {
-        const mark = Object.assign(document.createElement('i'), { className: 'badge', title: '公式' });
+        const mark = Object.assign(document.createElement('i'), { className: 'crown', title: '管理者作成' });
         line.firstChild.append(mark);
       }
       return line;
@@ -115,6 +137,10 @@
     watch('users', (docs) => (users = docs.map((d) => ({ id: d.id, ...d.data() }))));
     watch('bans', (docs) => (bans = new Set(docs.map((d) => d.id))));
     onSnapshot(collection(db, 'rooms'), (snap) => { rooms = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderRooms(); }, fail);
+    watch('admins', (docs) => (admins = new Set(docs.map((d) => d.id))));
+    watch('verified', (docs) => (verified = new Set(docs.map((d) => d.id))));
+    watch('verifyCodes', (docs) => (requests = docs.map((d) => ({ id: d.id, ...d.data() }))));
+    watch('lineLinks', (docs) => (links = Object.fromEntries(docs.map((d) => [d.data().uid, { id: d.id, ...d.data() }]))));
     watch('userDevices', (docs) => (devices = Object.fromEntries(docs.map((d) => [d.id, d.data().devices ?? []]))));
     watch('bannedDevices', (docs) => (blocked = new Set(docs.map((d) => d.id))));
     onSnapshot(doc(db, 'config', 'site'), (d) => { closed = d.data()?.closed === true; render(); }, fail);
