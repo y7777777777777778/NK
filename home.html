@@ -123,7 +123,6 @@
   [data-theme=discord] nav button[aria-pressed=true]::before{content:"";position:absolute;left:-8px;top:10px;width:4px;height:28px;border-radius:0 4px 4px 0;background:#fff}
   [data-theme=discord] #me{background:#232428} [data-theme=discord] #foot{background:#232428;padding-bottom:8px}
   [data-theme=discord] .card{background:linear-gradient(145deg,#2f3136,#27292d)}
-  [data-theme=discord] .card:first-child{background:linear-gradient(135deg,#5865f2,#8b5cf6);color:#fff}
   [data-theme=discord] .welcome h2::before{content:"#";display:grid;place-items:center;width:68px;height:68px;margin-bottom:10px;border-radius:50%;background:#41434a;font-size:40px}
   [data-theme=discord] .like:not(.zero){background:#373a55;border:1px solid #5865f2;border-radius:8px;width:fit-content;padding:2px 10px}
 
@@ -220,6 +219,16 @@
 </style>
 <style>
   .crown{display:inline-block;flex:none;width:17px;height:13px;margin-left:5px;vertical-align:-1px;background:linear-gradient(#ffd84d,#f0a500);clip-path:polygon(0 15%,28% 48%,50% 0,72% 48%,100% 15%,88% 100%,12% 100%)}
+  #news{min-width:0} .newsHead,.newsNav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px} .newsNav{justify-content:center;gap:16px;margin-top:8px}
+  #newsTrack{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  #newsTrack .notice{flex:0 0 88%;scroll-snap-align:start}
+  .notice{min-width:0;border:2px solid var(--line);border-radius:12px;padding:14px;background:var(--card);overflow-wrap:anywhere;text-align:left}
+  .notice.important{border-color:#f23f43} .notice p{margin:8px 0;white-space:pre-wrap;line-height:1.6} .notice small{opacity:.65}
+  .hot{background:#f23f43;color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;margin-right:6px}
+  #newsDialog{width:min(440px,92vw);max-height:80vh;border:0;border-radius:16px;padding:20px;background:var(--card);color:var(--text);box-shadow:0 20px 60px #0008}
+  #newsDialog::backdrop{background:#000b}
+  #newsList{display:grid;gap:10px;margin:14px 0;max-height:55vh;overflow-y:auto}
+  #newsDialog #newsClose{width:100%;background:var(--accent);color:#fff;border:0}
 </style>
 </head>
 <body>
@@ -251,12 +260,22 @@
       <div class="card"><div id="date"></div><div id="clock"></div></div>
       <div class="card name"><span class="av" id="myAv"></span><div><small>表示名</small><br><b id="myName"></b><br><small id="myId"></small></div><button type="button" id="rename">✎ 変更</button></div>
       <div id="friends"></div>
-      <div id="appList"></div></section>
+      <div id="appList"></div>
+      <section id="news" hidden>
+        <div class="newsHead"><b>📢 お知らせ</b><small id="newsCount"></small></div>
+        <div id="newsTrack"></div>
+        <div class="newsNav"><button type="button" id="newsPrev" aria-label="前のお知らせ">‹</button><button type="button" id="newsNext" aria-label="次のお知らせ">›</button></div>
+      </section></section>
   </main>
   </div>
   <nav><button type="button" id="navApps">⌂ ホーム</button><button type="button" id="navChat">チャット</button><button type="button" id="navDm">✉️ DM</button></nav>
 </div>
 
+<dialog id="newsDialog">
+  <b>📢 お知らせ</b>
+  <div id="newsList"></div>
+  <button type="button" id="newsClose" class="send">閉じる</button>
+</dialog>
 <dialog id="crop">
   <b>アイコンを調整</b>
   <canvas id="cropView" width="256" height="256"></canvas>
@@ -560,6 +579,36 @@
     lastView = view;
   }
 
+  // お知らせ：カルーセル表示と、新着があるときの一覧ポップアップ
+  let news = [];
+  const seenNews = () => { try { return JSON.parse(localStorage.getItem('newsSeen')) || []; } catch { return []; } };
+  const newsCard = (n) => el('article', `notice${n.important ? ' important' : ''}`, '',
+    ...(n.important ? [el('span', 'hot', '重要')] : []), el('b', '', n.title), el('p', '', n.body),
+    el('small', '', n.createdAt.toDate().toLocaleDateString('ja-JP')));
+  const track = $('newsTrack');
+  const slide = () => track.firstElementChild.offsetWidth + 12;
+  const countNews = () => {
+    const i = track.firstElementChild ? Math.round(track.scrollLeft / slide()) : 0;
+    $('newsCount').textContent = `${Math.min(i + 1, news.length)} / ${news.length}`;
+  };
+  track.onscroll = countNews;
+  $('newsPrev').onclick = () => track.scrollBy({ left: -slide(), behavior: 'smooth' });
+  $('newsNext').onclick = () => track.scrollBy({ left: slide(), behavior: 'smooth' });
+  function renderNews() {
+    $('news').hidden = !news.length;
+    track.replaceChildren(...news.map(newsCard));
+    $('newsList').replaceChildren(...news.map(newsCard));
+    countNews();
+    const seen = seenNews();
+    if (news.some((n) => !seen.includes(n.id))) {
+      if (!$('newsDialog').open) $('newsDialog').showModal();
+    } else if (!news.length) $('newsDialog').close();
+  }
+  $('newsClose').onclick = () => $('newsDialog').close();
+  $('newsDialog').onclose = () => {
+    try { localStorage.setItem('newsSeen', JSON.stringify(news.map((n) => n.id))); } catch {}
+  };
+
   // 日付・曜日・時刻
   function tick() {
     const now = new Date();
@@ -668,6 +717,14 @@
         const stopMarks = [['admins', (ids) => (admins = ids)], ['verified', (ids) => (verified = ids)]].map(([name, apply]) =>
           onSnapshot(collection(db, name), (snap) => { apply(new Set(snap.docs.map((d) => d.id))); render(); }, fail('マークを読み込めません。ルールを確認してください')));
         stopRooms = () => { stopRoomList(); stopMarks.forEach((stop) => stop()); };
+        const stopOthers = stopRooms;
+        const stopNews = onSnapshot(query(collection(db, 'news'), orderBy('createdAt', 'desc'), limit(20)), (snap) => {
+          // 重要を先に、その中では新しい順
+          news = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))
+            .sort((a, b) => Number(b.important) - Number(a.important));
+          renderNews();
+        }, fail('お知らせを読み込めません。ルールを確認してください'));
+        stopRooms = () => { stopOthers(); stopNews(); };
         stopChat?.();
         // 誰でも用 + 性別限定（自分の性別のみ。管理者は両方）を読み込んでまとめる
         const groups = ['', ...(isAdmin ? ['男性', '女性'] : profile?.gender ? [profile.gender] : [])];
