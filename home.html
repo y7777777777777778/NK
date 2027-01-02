@@ -95,6 +95,113 @@
     nav #settings{margin-top:auto;flex-direction:column} nav #settings>*{width:100%}
   }
 </style>
+<style>
+  /* 仕上げ：共通 */
+  body{-webkit-font-smoothing:antialiased;letter-spacing:.01em}
+  button,select,input{transition:background .18s,color .18s,border-color .18s,box-shadow .18s,transform .18s,border-radius .18s}
+  button:not(:disabled):active{transform:scale(.96)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  *{scrollbar-width:thin;scrollbar-color:#8886 transparent}
+  header{min-height:56px;box-shadow:0 1px 4px #0002;z-index:1}
+  .av{background:linear-gradient(135deg,var(--accent),#9b7bff);box-shadow:0 2px 6px #0003}
+  .msg{animation:up .25s ease-out backwards} .text{box-shadow:0 1px 2px #0002;line-height:1.55}
+  #list>.msg:not(:last-child){animation:none}
+  @keyframes up{from{opacity:0;transform:translateY(8px)}}
+  .card{box-shadow:0 8px 24px #0002;border:1px solid var(--line)}
+  #clock{font-variant-numeric:tabular-nums;letter-spacing:.04em;font-size:4rem;line-height:1.15}
+  #appList button:hover{transform:translateY(-4px);box-shadow:0 10px 20px #0003}
+  #side .room{border-radius:10px;border:0;padding:8px 10px}
+
+  /* Discord風 */
+  [data-theme=discord] .text{box-shadow:none}
+  [data-theme=discord] #list .msg{margin:0 -8px;padding:6px 8px;border-radius:6px}
+  [data-theme=discord] #list .msg:hover{background:#0002}
+  [data-theme=discord] #side button:hover{background:#ffffff0f;color:#fff}
+  [data-theme=discord] #side button[aria-pressed=true]{background:#404249;color:#fff}
+  [data-theme=discord] nav button{position:relative}
+  [data-theme=discord] nav button:hover b{border-radius:16px;background:#5865f2}
+  [data-theme=discord] nav button[aria-pressed=true]::before{content:"";position:absolute;left:-8px;top:10px;width:4px;height:28px;border-radius:0 4px 4px 0;background:#fff}
+  [data-theme=discord] #me{background:#232428} [data-theme=discord] #foot{background:#232428;padding-bottom:8px}
+  [data-theme=discord] .card{background:linear-gradient(145deg,#2f3136,#27292d)}
+  [data-theme=discord] .card:first-child{background:linear-gradient(135deg,#5865f2,#8b5cf6);color:#fff}
+  [data-theme=discord] .welcome h2::before{content:"#";display:grid;place-items:center;width:68px;height:68px;margin-bottom:10px;border-radius:50%;background:#41434a;font-size:40px}
+  [data-theme=discord] .like:not(.zero){background:#373a55;border:1px solid #5865f2;border-radius:8px;width:fit-content;padding:2px 10px}
+
+  /* インスタ風 */
+  [data-theme=insta] header{box-shadow:none}
+  [data-theme=insta] .av{background:#8e8e8e;border:2px solid transparent;background:linear-gradient(#6b5b95,#6b5b95) padding-box,linear-gradient(45deg,#fa7e1e,#d62976,#4f5bd5) border-box;box-shadow:0 0 0 2px #d62976}
+  [data-theme=insta] #sideItems .av{width:48px;height:48px;margin:2px}
+  [data-theme=insta] #side button:hover,[data-theme=insta] nav button:hover{background:#f5f5f5}
+  [data-theme=insta] .mine .text{background:linear-gradient(160deg,#a033ff,#5b51d8)}
+  [data-theme=insta] .text{box-shadow:none;border-radius:22px}
+  [data-theme=insta] .send{background:linear-gradient(45deg,#fa7e1e,#d62976,#4f5bd5);border:0;border-radius:24px;font-weight:700}
+  [data-theme=insta] #sideTitle::after{content:" ✎";float:right}
+
+  /* LINE風 */
+  [data-theme=line] header{box-shadow:none}
+  [data-theme=line] .av{border-radius:40%;background:linear-gradient(135deg,#7f9cbc,#4d6a8a)}
+  [data-theme=line] #side button:hover{background:#f5f6f7} [data-theme=line] #side button[aria-pressed=true]{background:#ebedf0}
+  [data-theme=line] .talk .text{position:relative;border-radius:18px}
+  [data-theme=line] .talk .msg:not(.mine):not(.stamp) .text::before,[data-theme=line] .talk .mine:not(.stamp) .text::after{content:"";position:absolute;top:6px;width:12px;height:12px;background:inherit}
+  [data-theme=line] .talk .msg:not(.mine) .text::before{left:-6px;clip-path:polygon(0 0,100% 20%,60% 100%)}
+  [data-theme=line] .talk .mine .text::after{right:-6px;clip-path:polygon(100% 0,0 20%,40% 100%)}
+  [data-theme=line] .talk .stamp .text{box-shadow:none;animation:pop .35s ease-out}
+  @keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}}
+
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<style>
+  svg{width:26px;height:26px;fill:currentColor;vertical-align:middle}
+  #search{margin:8px 12px;border:0;border-radius:8px;background:#8882;padding:9px 12px;flex:none}
+  .room .info{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap} .room .info>*{display:block;overflow:hidden;text-overflow:ellipsis}
+  .room .when{align-self:flex-start;font-size:11px}
+  /* インスタ風 */
+  [data-theme=insta] #sideItems .av.group{background:linear-gradient(45deg,#fa7e1e,#d62976,#4f5bd5)}
+  [data-theme=insta] #appsPage{background:#fff;gap:24px;padding-top:32px}
+  [data-theme=insta] .card{border:0;box-shadow:none;background:#fff;padding:0}
+  [data-theme=insta] .card.name{order:-1;flex-wrap:wrap;gap:24px}
+  [data-theme=insta] #myAv{width:104px;height:104px;font-size:40px;margin:4px} [data-theme=insta] #myName{font-size:24px}
+  [data-theme=insta] #rename{flex-basis:100%;background:#efefef;border:0;font-weight:700}
+  [data-theme=insta] .card:first-child{background:#fafafa;color:#111;border:1px solid #dbdbdb;border-radius:16px;padding:18px 22px}
+  [data-theme=insta] #clock{background:linear-gradient(45deg,#fa7e1e,#d62976,#4f5bd5);-webkit-background-clip:text;background-clip:text;color:transparent}
+  [data-theme=insta] #appList{border-top:1px solid #dbdbdb;padding-top:20px}
+  [data-theme=insta] #appList button{width:84px;height:auto;border:0;background:none} [data-theme=insta] #appList b{width:68px;height:68px;margin:0 auto 6px;border-radius:50%;border:1px solid #dbdbdb;box-shadow:inset 0 0 0 3px #fff;background:#fafafa;display:grid;place-items:center}
+  /* LINE風 */
+  [data-theme=line]{--accent:#06c755;--bg:#fff;--side:#fff;--line:#eee}
+  [data-theme=line] header{background:#fff;border:0} [data-theme=line] #title{font-size:18px}
+  [data-theme=line] .av,[data-theme=line] #side .av{border-radius:50%;width:48px;height:48px;background:#aebbc9;box-shadow:none}
+  [data-theme=line] .av.group{background:#7d93ad}
+  [data-theme=line] .room,[data-theme=line] #side .room{border:0;border-radius:0;background:none;padding:10px 14px;gap:12px}
+  [data-theme=line] #side .room:hover{background:#f5f5f5} [data-theme=line] #side .room[aria-pressed=true]{background:#ebebeb;color:#111}
+  [data-theme=line] #sideItems{padding:0;gap:0} [data-theme=line] #sideTitle{border:0;font-size:20px;padding-bottom:4px}
+  [data-theme=line] #list.talk{background:#8cabd9;padding:8px 14px}
+  [data-theme=line] .date{align-self:center;margin:8px 0 14px;padding:3px 14px;border-radius:12px;background:#0003;color:#fff;font-size:11px}
+  [data-theme=line] .talk .msg{margin-bottom:8px;text-align:left} [data-theme=line] .talk .msg .av{width:36px;height:36px;display:grid} [data-theme=line] .talk .mine .av{display:none}
+  [data-theme=line] .msg>div{max-width:80%;min-width:0} [data-theme=line] .who{color:#1d2c44;margin-bottom:2px;opacity:1}
+  [data-theme=line] .line{display:flex;align-items:flex-end;gap:6px} [data-theme=line] .mine .line{flex-direction:row-reverse}
+  [data-theme=line] .meta{flex:none;color:#27384f;line-height:1.3} [data-theme=line] .meta small{font-size:10px;opacity:.85} [data-theme=line] .mine .meta{text-align:right}
+  [data-theme=line] .meta .like{padding:0;margin:0;font-size:10px;color:#27384f}
+  [data-theme=line] .text{color:#111;box-shadow:none;font-size:14px} [data-theme=line] .mine .text{background:#8de055} [data-theme=line] .stamp .text{background:none;font-size:4rem}
+  [data-theme=line] #chatForm{margin:0;padding:10px 12px 14px;background:#fff;gap:10px}
+  [data-theme=line] #stampBtn{order:2;border:0;background:none;font-size:22px;padding:4px} [data-theme=line] #chatText{order:1;background:#f3f4f6;border:0}
+  [data-theme=line] .send{order:3;background:none;color:#06a648;border:0;font-weight:700;padding:8px}
+  [data-theme=line] #stamps{background:#fff;border-top:1px solid #eee}
+  [data-theme=line] #appsPage{background:#fff;gap:12px}
+  [data-theme=line] .card{border:0;box-shadow:none;background:#fff;padding:8px 4px}
+  [data-theme=line] .card.name{order:-2;flex-direction:row-reverse;text-align:left} [data-theme=line] #myAv{width:68px;height:68px;font-size:26px} [data-theme=line] #myName{font-size:24px}
+  [data-theme=line] #rename{order:-1;border-radius:20px;font-size:12px}
+  [data-theme=line] .card:first-child{order:-1;display:flex;justify-content:space-between;align-items:center;background:#f5f6f7;color:#111;padding:10px 16px;border-radius:12px} [data-theme=line] #clock{font-size:1.8rem}
+  [data-theme=line] #friends{border-top:8px solid #f5f6f7;border-bottom:8px solid #f5f6f7;padding:6px 0}
+  [data-theme=line] #friends .room{width:100%}
+  [data-theme=line] #appList button{width:76px;height:auto;border:0;background:none} [data-theme=line] #appList b{width:52px;height:52px;margin:0 auto 4px;border-radius:18px;background:#f3f4f6;display:grid;place-items:center;font-size:24px}
+  [data-theme=line] nav button,[data-theme=line] nav button[aria-pressed=true]{background:none;border:0;color:#9aa0a8}
+  [data-theme=line] nav button[aria-pressed=true]{color:#111}
+  @media(min-width:700px){
+    [data-theme=line] nav{background:#f4f5f7;width:72px;border-right:1px solid #e6e6e6}
+    [data-theme=line] nav button:hover{background:#e9eaed}
+    [data-theme=line] nav #settings select,[data-theme=line] nav #settings button{color:#555;background:#fff}
+  }
+</style>
 </head>
 <body>
 <div id="home" hidden>
@@ -108,7 +215,7 @@
     <button type="button" id="logout">ログアウト</button></div>
   </header>
   <main>
-    <div id="side"><h2 id="sideTitle"></h2><div id="sideItems"></div><div id="foot"><div id="me"></div></div></div>
+    <div id="side"><h2 id="sideTitle"></h2><input id="search" placeholder="検索" aria-label="検索" autocomplete="off"><div id="sideItems"></div><div id="foot"><div id="me"></div></div></div>
     <div id="content">
       <div id="list"></div>
       <p id="error" role="status"></p>
@@ -122,7 +229,8 @@
     <aside id="members"></aside>
     <section id="appsPage" hidden>
       <div class="card"><div id="date"></div><div id="clock"></div></div>
-      <div class="card name"><span class="av" id="myAv"></span><div><small>表示名</small><br><b id="myName"></b></div><button type="button" id="rename">✎ 変更</button></div>
+      <div class="card name"><span class="av" id="myAv"></span><div><small>表示名</small><br><b id="myName"></b><br><small id="myId"></small></div><button type="button" id="rename">✎ 変更</button></div>
+      <div id="friends"></div>
       <div id="appList"></div><iframe id="frame" title="アプリ" hidden></iframe></section>
   </main>
   </div>
@@ -219,28 +327,54 @@
 
   const wideQuery = matchMedia('(min-width:700px)');
 
+  const ICONS = {
+    home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>',
+    talk: '<svg viewBox="0 0 24 24"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.5 1.4 4.7 3.7 6.2L5 21l4.3-2.4q1.3.4 2.7.4c5.500 0 10-3.600 10-8S17.5 3 12 3z"/></svg>',
+  };
+  const hm = (m) => m.createdAt.toDate().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  const day = (m) => m.createdAt.toDate().toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short' });
+
+  // LINE風：日付の区切り、吹き出しの横に既読と時刻
+  function lineTalk(items, group) {
+    return items.flatMap((m, i) => {
+      const mine = m.uid === uid, stamp = STAMPS.includes(m.text);
+      const read = !group && mine && otherRead >= m.createdAt.toMillis();
+      const meta = el('div', 'meta', '', el('small', '', read ? '既読' : ''), el('small', '', hm(m)), likeButton(m, '♡'));
+      const body = el('div', '', '', el('small', 'who', group && !mine ? m.displayName : ''), el('div', 'line', '', el('div', 'text', m.text), meta));
+      const row = el('div', `msg${mine ? ' mine' : ''}${stamp ? ' stamp' : ''}`, '', avatar(m), body);
+      return i && day(items[i - 1]) === day(m) ? [row] : [el('div', 'date', day(m)), row];
+    });
+  }
+
   function render() {
     const insta = theme === 'insta', line = theme === 'line', discord = theme === 'discord', wide = wideQuery.matches;
-    if (insta && page === 'chat') page = 'home';
+    const uni = insta || line; // 全員の会話とDMを1つの一覧にまとめる
     const home = page === 'home', chat = page === 'chat', dm = page === 'dm';
-    const roomList = line && chat && !inRoom && !wide, userList = dm && !partner && !wide;
-    const showSide = (discord && chat) || (wide && (discord || dm || (line && chat)));
+    const inbox = uni && !home && !wide && ((chat && !inRoom) || (dm && !partner));
+    const userList = !uni && dm && !partner && !wide;
+    const showSide = (discord && chat) || (wide && (discord || dm || (uni && chat)));
     document.documentElement.dataset.theme = theme;
     $('theme').value = theme;
     $('content').hidden = home;
     $('appsPage').hidden = !home;
     $('side').hidden = !showSide;
-    $('back').hidden = wide || !((dm && partner) || (line && chat && inRoom));
-    $('chatForm').hidden = roomList || userList || (dm && !partner);
+    $('back').hidden = wide || home || inbox || !((dm && partner) || (uni && chat));
+    $('chatForm').hidden = inbox || userList || (dm && !partner);
     $('stampBtn').hidden = !line;
     if (!line || $('chatForm').hidden) $('stamps').hidden = true;
-    $('navChat').hidden = insta;
+    $('navChat').hidden = uni;
     const set = (id, icon, label) => { $(id).innerHTML = `<b>${icon}</b><span>${label}</span>`; $(id).setAttribute('aria-label', label); };
-    set('navApps', '⌂', 'ホーム');
-    set('navChat', discord ? 'みん' : '💬', line ? 'トーク' : 'チャット');
-    set('navDm', discord ? 'DM' : '✉', 'DM');
+    set('navApps', line ? ICONS.home : '⌂', 'ホーム');
+    set('navChat', discord ? 'みん' : '💬', 'チャット');
+    set('navDm', discord ? 'DM' : line ? ICONS.talk : '✉', line ? 'トーク' : insta ? 'メッセージ' : 'DM');
+    for (const [id, on] of [['navApps', home], ['navChat', chat], ['navDm', dm || (uni && chat)]]) $(id).setAttribute('aria-pressed', on);
+    $('title').textContent = home ? 'ホーム' : inbox ? (line ? 'トーク' : profile?.username ?? '') : dm ? (partner?.displayName ?? '') : discord ? `# ${room}` : uni ? room : 'チャット';
+    $('chatText').placeholder = discord && chat ? `#${room} へメッセージを送信` : insta ? 'メッセージ…' : 'メッセージを入力';
+    $('myName').textContent = profile?.displayName ?? '';
+    $('myId').textContent = profile ? `@${profile.username}` : '';
     $('myAv').textContent = profile ? [...profile.displayName][0] : '';
-    $('sideTitle').textContent = discord ? 'みんなのサーバー' : dm ? 'メッセージ' : 'トーク';
+    $('sideTitle').textContent = discord ? 'みんなのサーバー' : insta ? profile?.username ?? '' : 'トーク';
+    $('search').hidden = !uni;
     $('foot').hidden = !(discord && wide);
     $('me').replaceChildren(...(profile ? [avatar(profile), el('div', '', profile.displayName, el('small', '', `@${profile.username}`))] : []));
     const box = discord && wide ? $('foot') : wide ? document.querySelector('nav') : document.querySelector('header');
@@ -248,44 +382,44 @@
     $('members').hidden = !(discord && chat && wide && innerWidth >= 1000);
     const members = profile ? [profile, ...users] : users;
     $('members').replaceChildren(el('div', 'label', `メンバー — ${members.length}`), ...members.map((u) => el('div', 'm', '', avatar(u), el('span', '', u.displayName))));
-    for (const [id, on] of [['navApps', home], ['navChat', chat], ['navDm', dm]]) $(id).setAttribute('aria-pressed', on);
-    $('title').textContent = home ? 'ホーム' : dm ? (partner?.displayName ?? 'DM') : discord ? `# ${room}` : line ? (roomList ? 'トーク' : room) : 'チャット';
-    $('chatText').placeholder = discord && chat ? `#${room} へメッセージを送信` : 'メッセージを入力';
-    $('myName').textContent = profile?.displayName ?? '';
 
-    const roomRows = () => ROOMS.map((r) => {
-      const last = messages.findLast((m) => roomOf(m) === r);
-      const b = btn('room', '', () => { room = r; inRoom = true; render(); },
-        el('span', 'av', [...r][0]), el('span', '', r, el('small', '', last?.text.slice(0, 20) ?? 'まだメッセージがありません')));
-      b.setAttribute('aria-pressed', wide && r === room);
-      return b;
-    });
-    const userRows = () => users.map((u) => {
-      const b = btn('room', '', () => openDm(u), avatar(u), el('span', '', u.displayName, el('small', '', `@${u.username}`)));
-      b.setAttribute('aria-pressed', u.id === partner?.id);
-      return b;
-    });
     const label = (t) => el('div', 'label', t);
-    $('sideItems').replaceChildren(...(!showSide ? [] : dm ? userRows() : line ? roomRows()
+    const q = uni ? $('search').value.trim().toLowerCase() : '';
+    const row = (icon, name, sub, when, on, onclick) => {
+      const b = btn('room', '', onclick, icon, el('span', 'info', '', el('b', '', name), el('small', '', sub)), el('small', 'when', when));
+      b.setAttribute('aria-pressed', on);
+      return b;
+    };
+    const roomRows = () => ROOMS.filter((r) => r.toLowerCase().includes(q)).map((r) => {
+      const last = messages.findLast((m) => roomOf(m) === r);
+      return row(el('span', 'av group', [...r][0]), r, last?.text.slice(0, 22) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
+        () => { closeDm(); page = 'chat'; room = r; inRoom = true; render(); });
+    });
+    const userRows = () => users.filter((u) => `${u.displayName}${u.username}`.toLowerCase().includes(q)).map((u) =>
+      row(avatar(u), u.displayName, `@${u.username}`, '', u.id === partner?.id, () => { page = 'dm'; openDm(u); }));
+    const allRows = () => [...(insta ? [label('みんなの会話')] : []), ...roomRows(), ...(insta ? [label('ダイレクトメッセージ')] : []), ...userRows()];
+
+    $('sideItems').replaceChildren(...(!showSide ? [] : uni ? allRows() : dm ? userRows()
       : home ? [label('アプリ'), ...APPS.map((a) => btn('', a.name, () => openApp(a)))]
       : [label('テキストチャンネル'), ...ROOMS.map((r) => {
-      const b = btn('', `# ${r}`, () => { room = r; render(); });
-      b.setAttribute('aria-pressed', r === room);
-      return b;
-    })]));
+        const b = btn('', `# ${r}`, () => { room = r; render(); });
+        b.setAttribute('aria-pressed', r === room);
+        return b;
+      })]));
+    $('friends').hidden = !line;
+    $('friends').replaceChildren(label(`友だち ${users.length}`), ...(line && home ? userRows() : []));
 
-    let items = roomList ? roomRows() : userList ? userRows()
-      : dm ? dmMessages.map(bubble)
-      : messages.filter((m) => roomOf(m) === (theme ? room : ROOMS[0])).map(bubble);
+    const talk = dm ? dmMessages : messages.filter((m) => roomOf(m) === (theme ? room : ROOMS[0]));
+    let items = inbox ? allRows() : userList ? userRows() : line ? lineTalk(talk, chat) : talk.map(bubble);
+    if (discord && chat) items.unshift(el('div', 'welcome', '', el('h2', '', `#${room} へようこそ！`), el('p', '', 'ここがこのチャンネルの始まりです。')));
+    if (dm && !partner && !userList && !inbox) items = [el('div', 'label', '相手を選ぶとトークが始まります')];
     const list = $('list'), view = [theme, page, room, inRoom, partner?.id].join();
     const changed = view !== lastView;
     const bottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     const top = list.scrollTop;
-    list.className = line && ((chat && !roomList) || (dm && partner)) ? 'talk' : '';
-    if (discord && chat) items.unshift(el('div', 'welcome', '', el('h2', '', `#${room} へようこそ！`), el('p', '', 'ここがこのチャンネルの始まりです。')));
-    if (dm && !partner && !userList) items = [el('div', 'label', '相手を選ぶとトークが始まります')];
+    list.className = inbox ? 'inbox' : line && (chat || (dm && partner)) ? 'talk' : '';
     list.replaceChildren(...items);
-    list.scrollTop = roomList || userList ? (changed ? 0 : top) : (changed || bottom ? list.scrollHeight : top);
+    list.scrollTop = inbox || userList ? (changed ? 0 : top) : (changed || bottom ? list.scrollHeight : top);
     lastView = view;
   }
 
@@ -298,6 +432,7 @@
   tick();
   setInterval(tick, 1000);
   wideQuery.addEventListener('change', render);
+  $('search').oninput = render;
 
   $('rename').onclick = async () => {
     if (!profile) return;
