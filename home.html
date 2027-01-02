@@ -218,6 +218,9 @@
   #cropZoom{width:100%;padding:0} #crop div{display:flex;gap:8px;margin-top:14px} #crop div button{flex:1}
   #crop #cropSave{background:var(--accent);color:#fff;border:0}
 </style>
+<style>
+  .crown{display:inline-block;flex:none;width:17px;height:13px;margin-left:5px;vertical-align:-1px;background:linear-gradient(#ffd84d,#f0a500);clip-path:polygon(0 15%,28% 48%,50% 0,72% 48%,100% 15%,88% 100%,12% 100%)}
+</style>
 </head>
 <body>
 <div id="home" hidden>
@@ -280,9 +283,9 @@
   const db = getFirestore(app);
 
   // ★ アプリ一覧とチャンネル（トークルーム）はここで追加
-  const APPS = [{ name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' }];
+  const APPS = [{ name: '本人確認', url: 'verify.html', icon: '🪪', trusted: true }, { name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' }];
   const BASE_ROOMS = ['雑談', 'ゲーム', '勉強'];
-  let ROOMS = [...BASE_ROOMS], official = new Set(BASE_ROOMS), roomData = new Map(), isAdmin = false, stopRooms = null;
+  let ROOMS = [...BASE_ROOMS], official = new Set(BASE_ROOMS), roomData = new Map(), isAdmin = false, stopRooms = null, admins = new Set(), verified = new Set();
   const STAMPS = ['👍', '😂', '🥺', '🎉', '🙏', '❤️'];
 
   const $ = (id) => document.getElementById(id);
@@ -348,7 +351,7 @@
   }
 
   const bubble = (m) => el('div', `msg${m.uid === uid ? ' mine' : ''}${STAMPS.includes(m.text) ? ' stamp' : ''}`, '', avatar(m),
-    el('div', '', '', el('small', '', `${m.displayName} ${time(m)}`), el('div', 'text', m.text),
+    el('div', '', '', el('small', '', '', m.displayName, ...marks(m.uid), ` ${time(m)}`), el('div', 'text', m.text),
       el('small', '', page === 'dm' && m.uid === uid && otherRead >= m.createdAt.toMillis() ? '既読' : ''), likeButton(m, theme === 'discord' ? '👍' : '♡')));
 
   const wideQuery = matchMedia('(min-width:700px)');
@@ -366,23 +369,26 @@
       const mine = m.uid === uid, stamp = STAMPS.includes(m.text);
       const read = !group && mine && otherRead >= m.createdAt.toMillis();
       const meta = el('div', 'meta', '', el('small', '', read ? '既読' : ''), el('small', '', hm(m)), likeButton(m, '♡'));
-      const body = el('div', '', '', el('small', 'who', group && !mine ? m.displayName : ''), el('div', 'line', '', el('div', 'text', m.text), meta));
+      const body = el('div', '', '', el('small', 'who', '', ...(group && !mine ? [m.displayName, ...marks(m.uid)] : [])), el('div', 'line', '', el('div', 'text', m.text), meta));
       const row = el('div', `msg${mine ? ' mine' : ''}${stamp ? ' stamp' : ''}`, '', avatar(m), body);
       return i && day(items[i - 1]) === day(m) ? [row] : [el('div', 'date', day(m)), row];
     });
   }
 
-  // 公式マークは文字ではなく要素で描く（名前では偽装できない）
-  const badge = () => {
-    const b = el('span', 'badge');
-    b.title = '公式';
-    b.setAttribute('role', 'img');
-    b.setAttribute('aria-label', '公式');
+  // マークは文字ではなく要素で描く（名前では偽装できない）
+  const icon = (cls, title) => {
+    const b = document.createElement('span');
+    b.className = cls; b.title = title;
+    b.setAttribute('role', 'img'); b.setAttribute('aria-label', title);
     return b;
   };
+  const badge = () => icon('badge', '本人確認済み');
+  const crown = () => icon('crown', '管理者');
+  // 利用者の名前に付けるマーク（王冠＝管理者、チェック＝本人確認済み）
+  const marks = (id) => [...(admins.has(id) ? [crown()] : []), ...(verified.has(id) ? [badge()] : [])];
   const genderOf = (r) => roomData.get(r)?.gender || '';
   const isIn = (m, r) => roomOf(m) === r && (m.g || '') === genderOf(r);
-  const roomName = (r) => [r, ...(official.has(r) ? [badge()] : []), ...(genderOf(r) ? [el('span', 'tag', `${genderOf(r)}のみ`)] : [])];
+  const roomName = (r) => [r, ...(official.has(r) ? [crown()] : []), ...(genderOf(r) ? [el('span', 'tag', `${genderOf(r)}のみ`)] : [])];
   const roomIcon = (r, cls = '') => {
     const src = roomData.get(r)?.icon;
     if (!src) return el('span', `av group ${cls}`, [...r][0]);
@@ -497,21 +503,22 @@
     set('navDm', discord ? 'DM' : line ? ICONS.talk : '✉', line ? 'トーク' : insta ? 'メッセージ' : 'DM');
     for (const [id, on] of [['navApps', home], ['navChat', chat], ['navDm', dm || (uni && chat)]]) $(id).setAttribute('aria-pressed', on);
     $('title').textContent = home ? 'ホーム' : inbox ? (line ? 'トーク' : profile?.username ?? '') : dm ? (partner?.displayName ?? '') : discord ? `# ${room}` : uni ? room : 'チャット';
-    if ((chat && !inbox && (discord || uni)) && official.has(room)) $('title').append(badge());
+    if ((chat && !inbox && (discord || uni)) && official.has(room)) $('title').append(crown());
+    if (dm && partner) $('title').append(...marks(partner.id));
     $('iconBtn').hidden = !(chat && !inbox && canEdit(room));
     $('chatText').placeholder = discord && chat ? `#${room} へメッセージを送信` : insta ? 'メッセージ…' : 'メッセージを入力';
-    $('myName').textContent = profile?.displayName ?? '';
+    $('myName').replaceChildren(profile?.displayName ?? '', ...marks(uid));
     $('myId').textContent = profile ? `@${profile.username}` : '';
     $('myAv').textContent = profile ? [...profile.displayName][0] : '';
     $('sideTitle').textContent = discord ? 'みんなのサーバー' : insta ? profile?.username ?? '' : 'トーク';
     $('search').hidden = !uni;
     $('foot').hidden = !(discord && wide);
-    $('me').replaceChildren(...(profile ? [avatar(profile), el('div', '', profile.displayName, el('small', '', `@${profile.username}`))] : []));
+    $('me').replaceChildren(...(profile ? [avatar(profile), el('div', '', '', profile.displayName, ...marks(uid), el('small', '', `@${profile.username}`))] : []));
     const box = discord && wide ? $('foot') : wide ? document.querySelector('nav') : document.querySelector('header');
     if ($('settings').parentElement !== box) box.append($('settings'));
     $('members').hidden = !(discord && chat && wide && innerWidth >= 1000);
     const members = profile ? [profile, ...users] : users;
-    $('members').replaceChildren(el('div', 'label', `メンバー — ${members.length}`), ...members.map((u) => el('div', 'm', '', avatar(u), el('span', '', u.displayName))));
+    $('members').replaceChildren(el('div', 'label', `メンバー — ${members.length}`), ...members.map((u) => el('div', 'm', '', avatar(u), el('span', '', '', u.displayName, ...marks(u.id || uid)))));
 
     const label = (t) => el('div', 'label', t);
     const q = uni ? $('search').value.trim().toLowerCase() : '';
@@ -526,7 +533,7 @@
         () => { closeDm(); page = 'chat'; room = r; inRoom = true; render(); });
     });
     const userRows = () => users.filter((u) => `${u.displayName}${u.username}`.toLowerCase().includes(q)).map((u) =>
-      row(avatar(u), u.displayName, `@${u.username}`, '', u.id === partner?.id, () => { page = 'dm'; openDm(u); }));
+      row(avatar(u), [u.displayName, ...marks(u.id)], `@${u.username}`, '', u.id === partner?.id, () => { page = 'dm'; openDm(u); }));
     const allRows = () => [...(insta ? [label('みんなの会話')] : []), ...roomRows(), addRoomRow(), ...(insta ? [label('ダイレクトメッセージ')] : []), ...userRows()];
 
     $('sideItems').replaceChildren(...(!showSide ? [] : uni ? allRows() : dm ? userRows()
@@ -568,6 +575,7 @@
     if (!profile) return;
     const name = prompt('新しい表示名（1〜30文字）', profile.displayName)?.trim();
     if (!name) return;
+    if (/[✅✔☑👑♔♚]/u.test(name)) return alert('マークに似た文字は使えません');
     if (name.length > 30) return alert('30文字以内にしてください');
     try {
       await updateDoc(doc(db, 'users', uid), { displayName: name });
@@ -640,7 +648,7 @@
       try {
         profile = (await getDoc(doc(db, 'users', uid))).data() ?? null;
         isAdmin = (await getDoc(doc(db, 'admins', uid))).exists();
-        if (isAdmin && !APPS.some((a) => a.trusted)) {
+        if (isAdmin && !APPS.some((a) => a.url === 'admin.html')) {
           APPS.push({ name: '管理画面', url: 'admin.html', icon: '🛡', trusted: true });
           renderApps();
         }
@@ -656,6 +664,10 @@
           if (!ROOMS.includes(room)) { room = ROOMS[0]; inRoom = false; }
           render();
         }, fail('ルーム一覧を読み込めません。Firestoreのルールを確認してください'));
+        const stopRoomList = stopRooms;
+        const stopMarks = [['admins', (ids) => (admins = ids)], ['verified', (ids) => (verified = ids)]].map(([name, apply]) =>
+          onSnapshot(collection(db, name), (snap) => { apply(new Set(snap.docs.map((d) => d.id))); render(); }, fail('マークを読み込めません。ルールを確認してください')));
+        stopRooms = () => { stopRoomList(); stopMarks.forEach((stop) => stop()); };
         stopChat?.();
         // 誰でも用 + 性別限定（自分の性別のみ。管理者は両方）を読み込んでまとめる
         const groups = ['', ...(isAdmin ? ['男性', '女性'] : profile?.gender ? [profile.gender] : [])];
