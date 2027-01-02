@@ -207,6 +207,11 @@
   #viewer #frame{display:block;width:100%;height:100%;min-height:0;border:0}
   #viewer #closeApp{position:absolute;top:8px;right:8px;background:#000b;color:#fff;border:0;border-radius:20px;padding:8px 14px}
 </style>
+<style>
+  .badge{display:inline-block;flex:none;position:relative;width:15px;height:15px;margin-left:5px;border-radius:50%;background:#1d9bf0;vertical-align:-2px}
+  .badge::after{content:"";position:absolute;left:5px;top:3px;width:3px;height:6px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  img.av{object-fit:cover;padding:0} #side .av.mini{width:22px;height:22px;margin-right:8px;vertical-align:middle}
+</style>
 </head>
 <body>
 <div id="home" hidden>
@@ -214,6 +219,7 @@
   <header>
     <button type="button" id="back">‹</button>
     <h1 id="title"></h1>
+    <button type="button" id="iconBtn" hidden>🖼 アイコン</button><input type="file" id="iconFile" accept="image/*" hidden>
     <div id="settings"><select id="theme" aria-label="デザイン変更">
       <option value="">⚙ 標準</option><option value="discord">Discord風</option><option value="insta">インスタ風</option><option value="line">LINE風</option>
     </select>
@@ -264,7 +270,7 @@
   // ★ アプリ一覧とチャンネル（トークルーム）はここで追加
   const APPS = [{ name: '地図', url: 'https://www.openstreetmap.org/export/embed.html' }];
   const BASE_ROOMS = ['雑談', 'ゲーム', '勉強'];
-  let ROOMS = [...BASE_ROOMS], official = new Set(), stopRooms = null;
+  let ROOMS = [...BASE_ROOMS], official = new Set(BASE_ROOMS), roomData = new Map(), isAdmin = false, stopRooms = null;
   const STAMPS = ['👍', '😂', '🥺', '🎉', '🙏', '❤️'];
 
   const $ = (id) => document.getElementById(id);
@@ -354,12 +360,44 @@
     });
   }
 
-  const mark = (r) => (official.has(r) ? `${r} ✅` : r);
+  // 公式マークは文字ではなく要素で描く（名前では偽装できない）
+  const badge = () => {
+    const b = el('span', 'badge');
+    b.title = '公式';
+    b.setAttribute('role', 'img');
+    b.setAttribute('aria-label', '公式');
+    return b;
+  };
+  const roomName = (r) => (official.has(r) ? [r, badge()] : [r]);
+  const roomIcon = (r, cls = '') => {
+    const src = roomData.get(r)?.icon;
+    if (!src) return el('span', `av group ${cls}`, [...r][0]);
+    return Object.assign(el('img', `av ${cls}`), { src, alt: '' });
+  };
+  const canEdit = (r) => isAdmin || (!BASE_ROOMS.includes(r) && roomData.get(r)?.createdBy === uid);
+
+  $('iconBtn').onclick = () => { $('iconFile').dataset.room = room; $('iconFile').click(); };
+  $('iconFile').onchange = async () => {
+    const file = $('iconFile').files[0], r = $('iconFile').dataset.room;
+    $('iconFile').value = '';
+    if (!file) return;
+    try {
+      // 中央を96pxの正方形に縮小して保存
+      const img = await createImageBitmap(file), size = Math.min(img.width, img.height);
+      const canvas = Object.assign(document.createElement('canvas'), { width: 96, height: 96 });
+      canvas.getContext('2d').drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 96, 96);
+      const icon = canvas.toDataURL('image/jpeg', 0.8);
+      const base = roomData.has(r) ? {} : { name: r, official: true, createdBy: uid, createdAt: serverTimestamp() };
+      await setDoc(doc(db, 'rooms', r), { ...base, icon }, { merge: true });
+    } catch (err) {
+      fail('アイコンを保存できません。画像の形式とルールを確認してください')(err);
+    }
+  };
 
   function createRoom() {
     const name = prompt('ルーム名（1〜20文字）')?.trim();
     if (!name) return;
-    if (name.length > 20 || name.includes('/') || /^(\.\.?|__.*__)$/.test(name)) return alert('使えない名前です');
+    if (/[✅✔☑]/.test(name) || name.length > 20 || name.includes('/') || /^(\.\.?|__.*__)$/.test(name)) return alert('使えない名前です');
     if (ROOMS.includes(name)) return alert('同じ名前のルームがあります');
     setDoc(doc(db, 'rooms', name), { name, official: false, createdBy: uid, createdAt: serverTimestamp() })
       .then(() => { closeDm(); page = 'chat'; room = name; inRoom = true; render(); })
@@ -389,7 +427,9 @@
     set('navChat', discord ? 'みん' : '💬', 'チャット');
     set('navDm', discord ? 'DM' : line ? ICONS.talk : '✉', line ? 'トーク' : insta ? 'メッセージ' : 'DM');
     for (const [id, on] of [['navApps', home], ['navChat', chat], ['navDm', dm || (uni && chat)]]) $(id).setAttribute('aria-pressed', on);
-    $('title').textContent = home ? 'ホーム' : inbox ? (line ? 'トーク' : profile?.username ?? '') : dm ? (partner?.displayName ?? '') : discord ? `# ${mark(room)}` : uni ? mark(room) : 'チャット';
+    $('title').textContent = home ? 'ホーム' : inbox ? (line ? 'トーク' : profile?.username ?? '') : dm ? (partner?.displayName ?? '') : discord ? `# ${room}` : uni ? room : 'チャット';
+    if ((chat && !inbox && (discord || uni)) && official.has(room)) $('title').append(badge());
+    $('iconBtn').hidden = !(chat && !inbox && canEdit(room));
     $('chatText').placeholder = discord && chat ? `#${room} へメッセージを送信` : insta ? 'メッセージ…' : 'メッセージを入力';
     $('myName').textContent = profile?.displayName ?? '';
     $('myId').textContent = profile ? `@${profile.username}` : '';
@@ -407,13 +447,13 @@
     const label = (t) => el('div', 'label', t);
     const q = uni ? $('search').value.trim().toLowerCase() : '';
     const row = (icon, name, sub, when, on, onclick) => {
-      const b = btn('room', '', onclick, icon, el('span', 'info', '', el('b', '', name), el('small', '', sub)), el('small', 'when', when));
+      const b = btn('room', '', onclick, icon, el('span', 'info', '', el('b', '', '', ...[].concat(name)), el('small', '', sub)), el('small', 'when', when));
       b.setAttribute('aria-pressed', on);
       return b;
     };
     const roomRows = () => ROOMS.filter((r) => r.toLowerCase().includes(q)).map((r) => {
       const last = messages.findLast((m) => roomOf(m) === r);
-      return row(el('span', 'av group', [...r][0]), mark(r), last?.text.slice(0, 22) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
+      return row(roomIcon(r), roomName(r), last?.text.slice(0, 22) ?? 'まだメッセージがありません', last ? hm(last) : '', wide && chat && r === room,
         () => { closeDm(); page = 'chat'; room = r; inRoom = true; render(); });
     });
     const userRows = () => users.filter((u) => `${u.displayName}${u.username}`.toLowerCase().includes(q)).map((u) =>
@@ -423,7 +463,7 @@
     $('sideItems').replaceChildren(...(!showSide ? [] : uni ? allRows() : dm ? userRows()
       : home ? [label('アプリ'), ...APPS.map((a) => btn('', a.name, () => openApp(a)))]
       : [label('テキストチャンネル'), ...ROOMS.map((r) => {
-        const b = btn('', `# ${mark(r)}`, () => { room = r; render(); });
+        const b = btn('', '', () => { room = r; render(); }, roomData.get(r)?.icon ? roomIcon(r, 'mini') : '# ', ...roomName(r));
         b.setAttribute('aria-pressed', r === room);
         return b;
       }), addRoomRow()]));
@@ -530,7 +570,8 @@
       render();
       try {
         profile = (await getDoc(doc(db, 'users', uid))).data() ?? null;
-        if ((await getDoc(doc(db, 'admins', uid))).exists() && !APPS.some((a) => a.trusted)) {
+        isAdmin = (await getDoc(doc(db, 'admins', uid))).exists();
+        if (isAdmin && !APPS.some((a) => a.trusted)) {
           APPS.push({ name: '管理画面', url: 'admin.html', icon: '🛡', trusted: true });
           renderApps();
         }
@@ -540,7 +581,8 @@
         stopRooms = onSnapshot(collection(db, 'rooms'), (snap) => {
           const added = snap.docs.map((d) => d.id).filter((id) => !BASE_ROOMS.includes(id));
           ROOMS = [...BASE_ROOMS, ...added];
-          official = new Set(snap.docs.filter((d) => d.data().official === true).map((d) => d.id));
+          roomData = new Map(snap.docs.map((d) => [d.id, d.data()]));
+          official = new Set([...BASE_ROOMS, ...snap.docs.filter((d) => d.data().official === true).map((d) => d.id)]);
           if (!ROOMS.includes(room)) { room = ROOMS[0]; inRoom = false; }
           render();
         }, fail('ルーム一覧を読み込めません。Firestoreのルールを確認してください'));
